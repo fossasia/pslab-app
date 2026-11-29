@@ -45,12 +45,15 @@ jobs:
           PUB_VERSION=$(yq '.dependencies.flutter_rust_bridge' pubspec.yaml | sed "s/^['\"]//;s/['\"]$//;s/^[=^~]//")
           PUB_LOCK_VERSION=$(yq '.packages.flutter_rust_bridge.version' pubspec.lock | sed "s/^['\"]//;s/['\"]$//")
           CARGO_VERSION=$(python3 -c "import tomllib; data = tomllib.load(open('rust/Cargo.toml', 'rb')); print(str(data['dependencies']['flutter_rust_bridge']).lstrip('=^~'))")
+          CARGO_LOCK_VERSION=$(python3 -c "import tomllib; data = tomllib.load(open('rust/Cargo.lock', 'rb')); pkgs = [p['version'] for p in data.get('package', []) if p.get('name') == 'flutter_rust_bridge']; print(pkgs[0] if pkgs else '')")
           echo "Current pubspec.yaml version: $PUB_VERSION"
           echo "Current pubspec.lock version: $PUB_LOCK_VERSION"
           echo "Current rust/Cargo.toml version: $CARGO_VERSION"
+          echo "Current rust/Cargo.lock version: $CARGO_LOCK_VERSION"
           echo "pub_version=$PUB_VERSION" >> "$GITHUB_OUTPUT"
           echo "pub_lock_version=$PUB_LOCK_VERSION" >> "$GITHUB_OUTPUT"
           echo "cargo_version=$CARGO_VERSION" >> "$GITHUB_OUTPUT"
+          echo "cargo_lock_version=$CARGO_LOCK_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Find latest common flutter_rust_bridge version
         id: check-latest
@@ -115,8 +118,9 @@ jobs:
           PUB_VERSION="${{ steps.read-versions.outputs.pub_version }}"
           PUB_LOCK_VERSION="${{ steps.read-versions.outputs.pub_lock_version }}"
           CARGO_VERSION="${{ steps.read-versions.outputs.cargo_version }}"
+          CARGO_LOCK_VERSION="${{ steps.read-versions.outputs.cargo_lock_version }}"
           LATEST="${{ steps.check-latest.outputs.latest_version }}"
-          if [ "$PUB_VERSION" != "$LATEST" ] || [ "$PUB_LOCK_VERSION" != "$LATEST" ] || [ "$CARGO_VERSION" != "$LATEST" ]; then
+          if [ "$PUB_VERSION" != "$LATEST" ] || [ "$PUB_LOCK_VERSION" != "$LATEST" ] || [ "$CARGO_VERSION" != "$LATEST" ] || [ "$CARGO_LOCK_VERSION" != "$LATEST" ]; then
             echo "Update needed to sync flutter_rust_bridge to ${LATEST}."
             echo "update_needed=true" >> "$GITHUB_OUTPUT"
           else
@@ -292,11 +296,21 @@ jobs:
             if git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
               echo "Remote branch ${BRANCH_NAME} already exists; verifying upgrade contents before opening PR."
               git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" fetch --depth=1 origin "refs/heads/${BRANCH_NAME}:refs/remotes/origin/${BRANCH_NAME}"
-              if ! git diff --quiet HEAD "origin/${BRANCH_NAME}" -- pubspec.yaml pubspec.lock rust/Cargo.toml rust/Cargo.lock lib/src/rust/ rust/src/; then
-                echo "Remote branch ${BRANCH_NAME} does not match intended upgrade ${TARGET}; aborting."
-                exit 1
+              if git diff --quiet HEAD "origin/${BRANCH_NAME}" -- pubspec.yaml pubspec.lock rust/Cargo.toml rust/Cargo.lock lib/src/rust/ rust/src/; then
+                echo "Remote branch ${BRANCH_NAME} verified; skipping push."
+              else
+                PR_COUNT=$(gh pr list --repo "${{ github.repository }}" --head "$BRANCH_NAME" --state all --json number --jq 'length')
+                REMOTE_EMAIL=$(git log -1 --format='%ae' "origin/${BRANCH_NAME}")
+                REMOTE_SUBJECT=$(git log -1 --format='%s' "origin/${BRANCH_NAME}")
+                if [ "$PR_COUNT" -eq 0 ] && [ "$REMOTE_EMAIL" = "49699333+dependabot[bot]@users.noreply.github.com" ] && [ "$REMOTE_SUBJECT" = "chore(deps): sync flutter_rust_bridge to ${TARGET}" ]; then
+                  echo "Orphaned bot branch ${BRANCH_NAME} diverged from main without any PR; recreating cleanly."
+                  git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push origin --delete "$BRANCH_NAME"
+                  git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push origin "$BRANCH_NAME"
+                else
+                  echo "Remote branch ${BRANCH_NAME} has non-bot or PR-linked changes and differs from ${TARGET}; aborting."
+                  exit 1
+                fi
               fi
-              echo "Remote branch ${BRANCH_NAME} verified; skipping push."
             else
               git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push origin "$BRANCH_NAME"
             fi
@@ -314,4 +328,22 @@ jobs:
           OLD_PRS=$(gh api --paginate "repos/${{ github.repository }}/pulls?state=open&per_page=100" --jq ".[] | select((.head.ref | startswith(\"flutter-rust-bridge-upgrade-\")) and .head.ref != \"${BRANCH_NAME}\") | .number")
           for old_pr in $OLD_PRS; do
             gh pr close "$old_pr" --delete-branch --comment "Superseded by flutter_rust_bridge ${TARGET} (${PR_URL})."
+          done
+
+  cleanup-obsolete-prs:
+    needs: check-and-prepare
+    if: needs.check-and-prepare.outputs.update_needed == 'false' && needs.check-and-prepare.outputs.latest_version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Close obsolete upgrade PRs when main matches latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST="${{ needs.check-and-prepare.outputs.latest_version }}"
+          OLD_PRS=$(gh api --paginate "repos/${{ github.repository }}/pulls?state=open&per_page=100" --jq ".[] | select((.head.ref | startswith(\"flutter-rust-bridge-upgrade-\")) and .head.ref != \"flutter-rust-bridge-upgrade-${LATEST}\") | .number")
+          for old_pr in $OLD_PRS; do
+            gh pr close "$old_pr" --delete-branch --comment "Closing obsolete upgrade PR: main is already synced at flutter_rust_bridge ${LATEST}."
           done
