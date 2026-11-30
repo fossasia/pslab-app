@@ -58,57 +58,7 @@ jobs:
       - name: Find latest common flutter_rust_bridge version
         id: check-latest
         run: |
-          LATEST_VERSION=$(python3 - <<'EOF'
-          import json
-          import re
-          import urllib.parse
-          import urllib.request
-
-          SEMVER_STABLE = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
-
-          def fetch_json(url):
-              req = urllib.request.Request(
-                  url,
-                  headers={'User-Agent': 'pslab-app-ci (https://github.com/fossasia/pslab-app)'},
-              )
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  return json.loads(resp.read().decode('utf-8'))
-
-          def fetch_crate_versions(crate):
-              base = f'https://crates.io/api/v1/crates/{crate}/versions'
-              url = f'{base}?per_page=100'
-              versions = set()
-              seen_urls = set()
-              while url and url not in seen_urls:
-                  seen_urls.add(url)
-                  data = fetch_json(url)
-                  versions.update(
-                      v['num']
-                      for v in data.get('versions', [])
-                      if not v.get('yanked', False) and SEMVER_STABLE.match(v['num'])
-                  )
-                  next_page = data.get('meta', {}).get('next_page')
-                  url = urllib.parse.urljoin(base, next_page) if next_page else None
-              return versions
-
-          pub_data = fetch_json('https://pub.dev/api/packages/flutter_rust_bridge')
-          pub_versions = {
-              v['version']
-              for v in pub_data.get('versions', [])
-              if not v.get('retracted', False) and SEMVER_STABLE.match(v['version'])
-          }
-
-          crate_versions = fetch_crate_versions('flutter_rust_bridge')
-          codegen_versions = fetch_crate_versions('flutter_rust_bridge_codegen')
-
-          common = pub_versions & crate_versions & codegen_versions
-          if not common:
-              raise SystemExit('No common stable flutter_rust_bridge version found across pub.dev and crates.io')
-
-          latest = max(common, key=lambda ver: tuple(int(p) for p in ver.split('.')))
-          print(latest)
-          EOF
-          )
+          LATEST_VERSION=$(python3 .github/scripts/resolve_flutter_rust_bridge_version.py)
           echo "Latest common flutter_rust_bridge version: $LATEST_VERSION"
           echo "latest_version=$LATEST_VERSION" >> "$GITHUB_OUTPUT"
 
@@ -211,58 +161,10 @@ jobs:
 
       - name: Verify target version is still the latest common release
         id: verify-latest
+        env:
+          TARGET: ${{ needs.check-and-prepare.outputs.latest_version }}
         run: |
-          TARGET="${{ needs.check-and-prepare.outputs.latest_version }}"
-          CURRENT_LATEST=$(python3 - <<'EOF'
-          import json
-          import re
-          import urllib.parse
-          import urllib.request
-
-          SEMVER_STABLE = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
-
-          def fetch_json(url):
-              req = urllib.request.Request(
-                  url,
-                  headers={'User-Agent': 'pslab-app-ci (https://github.com/fossasia/pslab-app)'},
-              )
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  return json.loads(resp.read().decode('utf-8'))
-
-          def fetch_crate_versions(crate):
-              base = f'https://crates.io/api/v1/crates/{crate}/versions'
-              url = f'{base}?per_page=100'
-              versions = set()
-              seen_urls = set()
-              while url and url not in seen_urls:
-                  seen_urls.add(url)
-                  data = fetch_json(url)
-                  versions.update(
-                      v['num']
-                      for v in data.get('versions', [])
-                      if not v.get('yanked', False) and SEMVER_STABLE.match(v['num'])
-                  )
-                  next_page = data.get('meta', {}).get('next_page')
-                  url = urllib.parse.urljoin(base, next_page) if next_page else None
-              return versions
-
-          pub_data = fetch_json('https://pub.dev/api/packages/flutter_rust_bridge')
-          pub_versions = {
-              v['version']
-              for v in pub_data.get('versions', [])
-              if not v.get('retracted', False) and SEMVER_STABLE.match(v['version'])
-          }
-
-          crate_versions = fetch_crate_versions('flutter_rust_bridge')
-          codegen_versions = fetch_crate_versions('flutter_rust_bridge_codegen')
-
-          common = pub_versions & crate_versions & codegen_versions
-          if not common:
-              raise SystemExit('No common stable flutter_rust_bridge version found across pub.dev and crates.io')
-
-          print(max(common, key=lambda ver: tuple(int(p) for p in ver.split('.'))))
-          EOF
-          )
+          CURRENT_LATEST=$(python3 .github/scripts/resolve_flutter_rust_bridge_version.py)
           if [ "$CURRENT_LATEST" != "$TARGET" ]; then
             echo "Newer common release ${CURRENT_LATEST} appeared while running; skipping ${TARGET}."
             echo "still_latest=false" >> "$GITHUB_OUTPUT"
@@ -274,11 +176,11 @@ jobs:
         if: steps.verify-latest.outputs.still_latest == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET: ${{ needs.check-and-prepare.outputs.latest_version }}
         run: |
-          TARGET="${{ needs.check-and-prepare.outputs.latest_version }}"
           BRANCH_NAME="flutter-rust-bridge-upgrade-${TARGET}"
 
-          PR_URL=$(gh pr list --head "$BRANCH_NAME" --state open --json url --jq '.[0].url')
+          PR_URL=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH_NAME" --state open --json url,headRepositoryOwner | jq -r --arg owner "$GITHUB_REPOSITORY_OWNER" '[.[] | select((.headRepositoryOwner.login // "") == $owner)] | .[0].url // empty')
           if [ -z "$PR_URL" ]; then
             git config user.name "dependabot[bot]"
             git config user.email "49699333+dependabot[bot]@users.noreply.github.com"
@@ -299,7 +201,7 @@ jobs:
               if git diff --quiet HEAD "origin/${BRANCH_NAME}" -- pubspec.yaml pubspec.lock rust/Cargo.toml rust/Cargo.lock lib/src/rust/ rust/src/; then
                 echo "Remote branch ${BRANCH_NAME} verified; skipping push."
               else
-                PR_COUNT=$(gh pr list --repo "${{ github.repository }}" --head "$BRANCH_NAME" --state all --json number --jq 'length')
+                PR_COUNT=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH_NAME" --state all --json number --jq 'length')
                 REMOTE_EMAIL=$(git log -1 --format='%ae' "origin/${BRANCH_NAME}")
                 REMOTE_SUBJECT=$(git log -1 --format='%s' "origin/${BRANCH_NAME}")
                 if [ "$PR_COUNT" -eq 0 ] && [ "$REMOTE_EMAIL" = "49699333+dependabot[bot]@users.noreply.github.com" ] && [ "$REMOTE_SUBJECT" = "chore(deps): sync flutter_rust_bridge to ${TARGET}" ]; then
@@ -315,19 +217,30 @@ jobs:
               git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push origin "$BRANCH_NAME"
             fi
 
+            PR_BODY=$(printf 'This PR updates `flutter_rust_bridge` in `pubspec.yaml`, `rust/Cargo.toml`, lockfiles, and generated bridge code in lockstep to `%s`.\n\n<!-- flutter-rust-bridge-upgrade-bot -->' "$TARGET")
             PR_URL=$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
               --title "chore(deps): sync flutter_rust_bridge to ${TARGET}" \
-              --body "This PR updates \`flutter_rust_bridge\` in \`pubspec.yaml\`, \`rust/Cargo.toml\`, lockfiles, and generated bridge code in lockstep to \`${TARGET}\`." \
+              --body "$PR_BODY" \
               --base main \
               --head "$BRANCH_NAME")
           else
             echo "PR already exists: $PR_URL"
           fi
 
-          # Close superseded open flutter_rust_bridge upgrade PRs only after replacement PR exists.
-          OLD_PRS=$(gh api --paginate "repos/${{ github.repository }}/pulls?state=open&per_page=100" --jq ".[] | select((.head.ref | startswith(\"flutter-rust-bridge-upgrade-\")) and .head.ref != \"${BRANCH_NAME}\") | .number")
+          # Close superseded bot-owned upgrade PRs in this repo only after replacement PR exists.
+          OLD_PRS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&per_page=100" | jq -r \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg exclude_branch "$BRANCH_NAME" \
+            '.[] | select(
+              ((.head.ref // "") | startswith("flutter-rust-bridge-upgrade-"))
+              and .head.ref != $exclude_branch
+              and (.head.repo.full_name // "") == $repo
+              and (.user.login // "") == "github-actions[bot]"
+              and ((.body // "") | contains("<!-- flutter-rust-bridge-upgrade-bot -->"))
+            ) | .number')
           for old_pr in $OLD_PRS; do
-            gh pr close "$old_pr" --delete-branch --comment "Superseded by flutter_rust_bridge ${TARGET} (${PR_URL})."
+            gh pr close "$old_pr" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by flutter_rust_bridge ${TARGET} (${PR_URL})."
           done
 
   cleanup-obsolete-prs:
@@ -341,9 +254,18 @@ jobs:
       - name: Close obsolete upgrade PRs when main matches latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATEST: ${{ needs.check-and-prepare.outputs.latest_version }}
         run: |
-          LATEST="${{ needs.check-and-prepare.outputs.latest_version }}"
-          OLD_PRS=$(gh api --paginate "repos/${{ github.repository }}/pulls?state=open&per_page=100" --jq ".[] | select((.head.ref | startswith(\"flutter-rust-bridge-upgrade-\")) and .head.ref != \"flutter-rust-bridge-upgrade-${LATEST}\") | .number")
+          OLD_PRS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&per_page=100" | jq -r \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg exclude_branch "flutter-rust-bridge-upgrade-${LATEST}" \
+            '.[] | select(
+              ((.head.ref // "") | startswith("flutter-rust-bridge-upgrade-"))
+              and .head.ref != $exclude_branch
+              and (.head.repo.full_name // "") == $repo
+              and (.user.login // "") == "github-actions[bot]"
+              and ((.body // "") | contains("<!-- flutter-rust-bridge-upgrade-bot -->"))
+            ) | .number')
           for old_pr in $OLD_PRS; do
-            gh pr close "$old_pr" --delete-branch --comment "Closing obsolete upgrade PR: main is already synced at flutter_rust_bridge ${LATEST}."
+            gh pr close "$old_pr" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Closing obsolete upgrade PR: main is already synced at flutter_rust_bridge ${LATEST}."
           done
