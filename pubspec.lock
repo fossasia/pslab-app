@@ -579,10 +579,10 @@ packages:
     dependency: "direct main"
     description:
       name: gauge_indicator
-      sha256: c1d4b35dc24c47faea682df54fe202efbd8902d9de2d7148becf19718047ac71
+      sha256: b1025e98475998ee56a8c2ab9a7bc1b2c58910a823ee2077678657922893b1bf
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.6.1"
   geoclue:
     dependency: transitive
     description:
