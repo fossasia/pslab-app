@@ -1,10 +1,4 @@
-"""
-Resolve the latest common stable flutter_rust_bridge version across registries.
-
-Queries pub.dev and crates.io (for both ``flutter_rust_bridge`` and
-``flutter_rust_bridge_codegen``), filters out retracted/yanked and pre-release
-versions, and prints the highest shared ``major.minor.patch`` version.
-"""
+"""Resolve the latest common stable flutter_rust_bridge version."""
 
 from __future__ import annotations
 
