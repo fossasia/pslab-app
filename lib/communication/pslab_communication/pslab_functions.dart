@@ -692,7 +692,7 @@ class PSLabFunctions extends Common {
       await clearBuffer(0, maxSamples);
       mPacketHandler.sendByte(mCommandsProto.timing);
       mPacketHandler.sendByte(mCommandsProto.startAlternateOneChanLa);
-      mPacketHandler.sendByte((maxSamples / 4).toInt());
+      mPacketHandler.sendInt((maxSamples / 4).toInt());
       int? aqChannel = calculateDigitalChannel(channel);
       int aqMode = channelMode;
       int? trChannel = calculateDigitalChannel(triggerChannel);
