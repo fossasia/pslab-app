@@ -16,6 +16,7 @@ class APDS9960 {
   static const int enable = 0x80;
   static const int atime = 0x81;
   static const int pilt = 0x89;
+  static const int piht = 0x8B;
   static const int pers = 0x8C;
   static const int control = 0x8F;
   static const int status = 0x93;
@@ -132,7 +133,7 @@ class APDS9960 {
     if (settingArray.length > 1 &&
         settingArray[1] >= 0 &&
         settingArray[1] <= 255) {
-      await i2c.write(address, [settingArray[1]], pilt);
+      await i2c.write(address, [settingArray[1]], piht);
     }
     int persist = 4;
     if (settingArray.length > 2 &&
