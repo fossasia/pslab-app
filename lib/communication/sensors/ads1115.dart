@@ -254,7 +254,7 @@ class ADS1115 {
     }
   }
 
-  Future<int> getRaw() async {
+  Future<double> getRaw() async {
     try {
       String? chan = _typeSelection[_channel];
       if (chan == null) {
@@ -270,7 +270,7 @@ class ADS1115 {
         throw Exception("Unknown channel type: $_channel");
       }
 
-      return result.round();
+      return result;
     } catch (e) {
       logger.e("Error getting raw data: $e");
       rethrow;
@@ -279,9 +279,9 @@ class ADS1115 {
 
   Future<Map<String, dynamic>> getRawData() async {
     try {
-      int rawValue = await getRaw();
+      double voltage = await getRaw();
       return {
-        'voltage': rawValue.toDouble(),
+        'voltage': voltage,
         'channel': _channel,
         'gain': _gain,
         'rate': _rate,
