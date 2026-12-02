@@ -228,7 +228,6 @@ class VL53L0X {
     List<int> spadInfo = await _getSpadInfo();
     int spadCount = spadInfo[0];
     int spadIsAperture = spadInfo[1];
-    await i2c.write(address, [0], globalConfigSpadEnablesRef0);
     List<int> spadMap =
         await i2c.readBulk(address, globalConfigSpadEnablesRef0, 6);
     for (List<int> regValPair in spadConfig) {
