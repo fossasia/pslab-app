@@ -244,7 +244,8 @@ class VL53L0X {
         spadsEnabled++;
       }
     }
-    await i2c.write(address, spadMap, globalConfigSpadEnablesRef0);
+    await i2c.write(
+        address, spadMap.sublist(0, 6), globalConfigSpadEnablesRef0);
   }
 
   Future<void> _performSingleRefCalibration(int vhvInitByte) async {
