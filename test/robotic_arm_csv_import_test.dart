@@ -76,6 +76,34 @@ void main() {
     expect(rows, isEmpty);
   });
 
+  test('rejects malformed and out-of-range servo cells', () async {
+    for (final value in ['invalid', '-1', '361', 'NaN', 'Infinity']) {
+      final file = await csvFixture(
+        'Timestep,Servo1,Servo2,Servo3,Servo4\n0,$value,null,45,10\n',
+      );
+      final (rows, _) = await dataService.readImportedLog(file, [instrument]);
+      expect(rows, isEmpty, reason: value);
+    }
+  });
+
+  test('keeps steps past one minute and rejects files over capacity', () async {
+    String timeline(int steps) => [
+          'Timestep,Servo1,Servo2,Servo3,Servo4',
+          for (var step = 0; step < steps; step++) '$step,$step,null,45,10',
+        ].join('\n');
+    final file = await csvFixture(timeline(61));
+    final (rows, _) = await dataService.readImportedLog(file, [instrument]);
+    final provider = RoboticArmStateProvider();
+    addTearDown(provider.dispose);
+    await provider.importTimelineData(rows);
+    expect(provider.timelineDegrees[60], [60.0, null, 45.0, 10.0]);
+
+    final oversized = await csvFixture(timeline(121));
+    final (oversizedRows, _) =
+        await dataService.readImportedLog(oversized, [instrument]);
+    expect(oversizedRows, isEmpty);
+  });
+
   test('does not import the servo timeline under another instrument', () async {
     final file = await csvFixture(
       'Timestep,Servo1,Servo2,Servo3,Servo4\n0,90,null,45,10\n',

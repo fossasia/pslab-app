@@ -268,18 +268,36 @@ class DataService {
           pythonTimelineHeaders,
         )) {
       final instrument = appLocalizations.roboticArmTitle.toLowerCase();
+      final timeline = data.skip(1);
       if (!allowedInstruments.any((name) => name.toLowerCase() == instrument) ||
-          data
-              .skip(1)
-              .any((row) => row.length != pythonTimelineHeaders.length)) {
+          timeline.length > 120) {
         return (<List<dynamic>>[], instrument);
       }
 
       // Python exports one header row and no per-step wall-clock timestamps.
       final rows = <List<dynamic>>[
         ['Timestamp', 'Servo1', 'Servo2', 'Servo3', 'Servo4', 'DateTime'],
-        for (final row in data.skip(1)) [...row, ''],
       ];
+      for (final row in timeline) {
+        if (row.length != pythonTimelineHeaders.length ||
+            int.tryParse(row.first.toString()) != rows.length - 1) {
+          return (<List<dynamic>>[], instrument);
+        }
+        final values = <double?>[];
+        for (final cell in row.skip(1)) {
+          if (cell == null || cell == 'null' || cell == '') {
+            values.add(null);
+          } else {
+            final angle = double.tryParse(cell.toString());
+            if (angle == null || !angle.isFinite || angle < 0 || angle > 360) {
+              return (<List<dynamic>>[], instrument);
+            }
+            values.add(angle);
+          }
+        }
+        rows.add(
+            [rows.length - 1, ...values.map((value) => value ?? 'null'), '']);
+      }
       writeMetaData(
         instrument,
         rows,

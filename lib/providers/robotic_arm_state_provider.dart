@@ -173,7 +173,9 @@ class RoboticArmStateProvider extends ChangeNotifier {
         );
 
         final angles = timelineDegrees[timelinePosition];
-        if (scienceLab.isConnected()) {
+        if (scienceLab.isConnected() &&
+            angles.every((angle) =>
+                angle == null || (angle >= 0 && angle <= maxAngle))) {
           try {
             await scienceLab.servo4(
               angles[0],
@@ -243,6 +245,9 @@ class RoboticArmStateProvider extends ChangeNotifier {
     if (data.length <= 2) return;
 
     final dataRows = data.skip(2).toList();
+    if (dataRows.length > totalTimelineItems && dataRows.length <= 120) {
+      setSelectedDuration(appLocalizations.duration2Min);
+    }
 
     for (int i = 0; i < totalTimelineItems; i++) {
       if (i < dataRows.length && dataRows[i].length >= 5) {
