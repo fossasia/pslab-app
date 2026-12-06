@@ -42,7 +42,14 @@ class MLX90614 {
         int lsb = vals[0];
         int msb = vals[1];
 
-        return ((((msb & 0x007F) << 8) + lsb) * 0.02) - 0.01 - 273.15;
+        // Bit 15 flags an invalid temperature in the sensor response.
+        if ((msb & 0x80) != 0) {
+          throw StateError(
+            'MLX90614 reported an invalid temperature at register $register',
+          );
+        }
+
+        return (((msb << 8) + lsb) * 0.02) - 0.01 - 273.15;
       }
       return null;
     } catch (e) {
