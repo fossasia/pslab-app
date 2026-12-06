@@ -30,9 +30,39 @@ class HardwareFilterProvider with ChangeNotifier {
   HardwareMode get currentMode => _currentMode;
   Map<String, bool> get sensorAvailability => _sensorAvailability;
 
-  HardwareFilterProvider();
+  bool _userSelectedMode = false;
+  late final Future<void> initialized;
+
+  HardwareFilterProvider() {
+    initialized = _loadSavedMode();
+  }
+
+  Future<void> _loadSavedMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.get(_prefKey);
+      if (_userSelectedMode ||
+          saved is! int ||
+          saved < 0 ||
+          saved >= HardwareMode.values.length) {
+        return;
+      }
+      final mode = HardwareMode.values[saved];
+      if (mode == _currentMode) {
+        return;
+      }
+      _currentMode = mode;
+      notifyListeners();
+      if (mode == HardwareMode.inbuiltSensors && !_hasCheckedSensors) {
+        await _checkDeviceSensorsDynamically();
+      }
+    } catch (e) {
+      logger.d(e);
+    }
+  }
 
   Future<void> setHardwareMode(HardwareMode mode) async {
+    _userSelectedMode = true;
     if (_currentMode == mode) {
       return;
     }
