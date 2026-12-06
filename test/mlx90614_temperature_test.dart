@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pslab/communication/peripherals/i2c.dart';
 import 'package:pslab/communication/science_lab.dart';
 import 'package:pslab/communication/sensors/mlx90614.dart';
+import 'package:pslab/providers/mlx90614_provider.dart';
 
 class _ConnectedLab extends Fake implements ScienceLab {
   @override
@@ -23,14 +24,50 @@ class _TemperatureBus extends Fake implements I2C {
     int registerAddress,
     int bytesToRead,
   ) async {
-    expect(deviceAddress, MLX90614.address);
-    expect(bytesToRead, 3);
+    if (deviceAddress != MLX90614.address || bytesToRead != 3) {
+      throw ArgumentError("Unexpected MLX90614 bus request");
+    }
     final word = words[registerAddress]!;
     return [word & 0xff, word >> 8, 0];
   }
 }
 
 void main() {
+  testWidgets('hides rejected samples until the next valid pair',
+      (tester) async {
+    final bus = _TemperatureBus();
+    final provider = MLX90614Provider();
+    addTearDown(provider.dispose);
+    await provider.initializeSensors(
+      onError: fail,
+      i2c: bus,
+      scienceLab: _ConnectedLab(),
+    );
+
+    expect(provider.hasCurrentSample, isFalse);
+    provider.toggleDataCollection();
+    await tester.pump(const Duration(seconds: 1));
+    expect(provider.hasCurrentSample, isTrue);
+    expect(provider.objectTemperatureData, hasLength(1));
+
+    final previous = provider.objectTemperature;
+    bus.words[MLX90614.objTempRegister] = 0xbbd2;
+    for (var i = 0; i < 2; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      expect(provider.hasCurrentSample, isFalse);
+      expect(provider.objectTemperature, previous);
+      expect(provider.objectTemperatureData, hasLength(1));
+      expect(provider.collectedReadings, 1);
+    }
+
+    bus.words[MLX90614.objTempRegister] = 0x3bd2;
+    await tester.pump(const Duration(seconds: 1));
+    expect(provider.hasCurrentSample, isTrue);
+    expect(provider.objectTemperatureData, hasLength(2));
+    expect(provider.collectedReadings, 2);
+    provider.toggleDataCollection();
+  });
+
   test('converts valid object and ambient temperature words', () async {
     final sensor = await MLX90614.create(_TemperatureBus(), _ConnectedLab());
 
