@@ -33,7 +33,14 @@ class HardwareFilterProvider with ChangeNotifier {
   bool _userSelectedMode = false;
   late final Future<void> initialized;
 
-  HardwareFilterProvider() {
+  final Future<List<bool>> Function()? _sensorProbe;
+
+  /// [sensorProbe] replaces the real sensor check, for tests. It returns
+  /// availability in the order: accelerometer, gyroscope, compass,
+  /// barometer, luxmeter.
+  HardwareFilterProvider({
+    Future<List<bool>> Function()? sensorProbe,
+  }) : _sensorProbe = sensorProbe {
     initialized = _loadSavedMode();
   }
 
@@ -82,13 +89,14 @@ class HardwareFilterProvider with ChangeNotifier {
     }
 
     try {
-      final results = await Future.wait([
-        _isStreamActive(accelerometerEventStream(), 'accelerometer'),
-        _isStreamActive(gyroscopeEventStream(), 'gyroscope'),
-        _isStreamActive(magnetometerEventStream(), 'compass'),
-        _isStreamActive(barometerEventStream(), 'barometer'),
-        _isStreamActive(Light().lightSensorStream, 'luxmeter'),
-      ]);
+      final results = await (_sensorProbe?.call() ??
+          Future.wait([
+            _isStreamActive(accelerometerEventStream(), 'accelerometer'),
+            _isStreamActive(gyroscopeEventStream(), 'gyroscope'),
+            _isStreamActive(magnetometerEventStream(), 'compass'),
+            _isStreamActive(barometerEventStream(), 'barometer'),
+            _isStreamActive(Light().lightSensorStream, 'luxmeter'),
+          ]));
 
       _sensorAvailability['/accelerometer'] = results[0];
       _sensorAvailability['/gyroscope'] = results[1];
