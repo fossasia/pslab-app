@@ -18,9 +18,18 @@ void main() {
     SharedPreferences.setMockInitialValues({
       prefKey: HardwareMode.inbuiltSensors.index,
     });
-    final provider = HardwareFilterProvider();
+    var probed = false;
+    final provider = HardwareFilterProvider(
+      sensorProbe: () async {
+        probed = true;
+        return [true, false, true, false, true];
+      },
+    );
     await provider.initialized;
     expect(provider.currentMode, HardwareMode.inbuiltSensors);
+    expect(probed, isTrue);
+    expect(provider.sensorAvailability['/accelerometer'], isTrue);
+    expect(provider.sensorAvailability['/gyroscope'], isFalse);
   });
 
   test('falls back to all for an invalid saved value', () async {
@@ -41,7 +50,9 @@ void main() {
     SharedPreferences.setMockInitialValues({
       prefKey: HardwareMode.inbuiltSensors.index,
     });
-    final provider = HardwareFilterProvider();
+    final provider = HardwareFilterProvider(
+      sensorProbe: () async => [true, true, true, true, true],
+    );
     await provider.setHardwareMode(HardwareMode.all);
     await provider.initialized;
     expect(provider.currentMode, HardwareMode.all);
