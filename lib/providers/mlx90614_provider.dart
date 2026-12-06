@@ -16,6 +16,8 @@ class MLX90614Provider extends ChangeNotifier {
 
   bool _isDisposed = false;
   bool _isFetching = false;
+  bool _hasCurrentSample = false;
+  bool _rejectingSamples = false;
 
   double _objectTemperature = 0.0;
   double _ambientTemperature = 0.0;
@@ -31,6 +33,8 @@ class MLX90614Provider extends ChangeNotifier {
 
   double _currentTime = 0.0;
   static const int maxDataPoints = 1000;
+
+  bool get hasCurrentSample => _hasCurrentSample;
 
   double get objectTemperature => _objectTemperature;
   double get ambientTemperature => _ambientTemperature;
@@ -102,6 +106,13 @@ class MLX90614Provider extends ChangeNotifier {
         if (_isLooping && _objectTemperatureData.length >= maxDataPoints) {
           _removeOldestDataPoints();
         }
+      } on MLX90614InvalidTemperature catch (error) {
+        if (!_rejectingSamples) {
+          logger.w(error.message);
+          _rejectingSamples = true;
+          _hasCurrentSample = false;
+          if (!_isDisposed) notifyListeners();
+        }
       } catch (e) {
         String errorMsg = e.toString();
         if (errorMsg.contains("Expected")) {
@@ -129,6 +140,8 @@ class MLX90614Provider extends ChangeNotifier {
     try {
       final rawData = await _mlx90614!.getRawData();
 
+      _hasCurrentSample = true;
+      _rejectingSamples = false;
       _objectTemperature = rawData['objectTemperature'] ?? 0.0;
       _ambientTemperature = rawData['ambientTemperature'] ?? 0.0;
 
@@ -138,6 +151,8 @@ class MLX90614Provider extends ChangeNotifier {
       _addDataPoint(_ambientTemperatureData, _ambientTemperature);
 
       if (!_isDisposed) notifyListeners();
+    } on MLX90614InvalidTemperature {
+      rethrow;
     } catch (e) {
       logger.e('Error in _fetchSensorData: $e');
       rethrow;
@@ -183,6 +198,8 @@ class MLX90614Provider extends ChangeNotifier {
   }
 
   void clearData() {
+    _hasCurrentSample = false;
+    _rejectingSamples = false;
     _objectTemperatureData.clear();
     _ambientTemperatureData.clear();
     _objectTemperature = 0.0;
