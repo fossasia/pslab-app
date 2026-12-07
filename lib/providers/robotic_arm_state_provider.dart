@@ -172,10 +172,12 @@ class RoboticArmStateProvider extends ChangeNotifier {
           curve: Curves.easeInOut,
         );
 
-        final angles = timelineDegrees[timelinePosition];
-        if (scienceLab.isConnected() &&
-            angles.every((angle) =>
-                angle == null || (angle >= 0 && angle <= maxAngle))) {
+        final limit = maxAngle;
+        final angles = [
+          for (final angle in timelineDegrees[timelinePosition])
+            if (angle != null && angle >= 0 && angle <= limit) angle else null,
+        ];
+        if (scienceLab.isConnected() && angles.any((angle) => angle != null)) {
           try {
             await scienceLab.servo4(
               angles[0],

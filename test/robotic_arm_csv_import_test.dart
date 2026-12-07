@@ -1,12 +1,33 @@
 import 'dart:io';
 
 import 'package:csv/csv.dart' as csv;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pslab/communication/science_lab.dart';
 import 'package:pslab/l10n/app_localizations.dart';
 import 'package:pslab/l10n/app_localizations_en.dart';
 import 'package:pslab/others/data_service.dart';
 import 'package:pslab/providers/locator.dart';
 import 'package:pslab/providers/robotic_arm_state_provider.dart';
+
+class _PlaybackLab extends Fake implements ScienceLab {
+  final commands = <List<double?>>[];
+
+  @override
+  bool isConnected() => true;
+
+  @override
+  Future<void> servo4(
+    double? a,
+    double? b,
+    double? c,
+    double? d, {
+    int maxAngle = 180,
+    int frequency = 50,
+  }) async {
+    commands.add([a, b, c, d]);
+  }
+}
 
 void main() {
   late Directory temporaryDirectory;
@@ -102,6 +123,28 @@ void main() {
     final (oversizedRows, _) =
         await dataService.readImportedLog(oversized, [instrument]);
     expect(oversizedRows, isEmpty);
+  });
+
+  testWidgets('plays valid channels in a mixed-range timeline step',
+      (tester) async {
+    final lab = _PlaybackLab();
+    final provider = RoboticArmStateProvider()..scienceLab = lab;
+    await tester.pumpWidget(MaterialApp(
+      home: ListView(
+        controller: provider.timelineScrollController,
+        children: const [SizedBox(height: 1000)],
+      ),
+    ));
+    provider.timelineDegrees[0] = [270, null, 45, 10];
+    provider.togglePlayPause(scrollAmountPerTick: 1);
+    await tester.pump(const Duration(seconds: 1));
+    provider.togglePlayPause(scrollAmountPerTick: 1);
+    await tester.pumpWidget(const SizedBox());
+    provider.timelineScrollController.dispose();
+    provider.dispose();
+    expect(lab.commands, [
+      [null, null, 45.0, 10.0],
+    ]);
   });
 
   test('does not import the servo timeline under another instrument', () async {
