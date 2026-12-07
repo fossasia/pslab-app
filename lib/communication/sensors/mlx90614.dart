@@ -39,7 +39,7 @@ class MLX90614 {
     }
   }
 
-  Future<double?> _readTemp(int register) async {
+  Future<double> _readTemp(int register) async {
     try {
       List<int> vals = await i2c.readBulk(address, register, 3);
 
@@ -54,7 +54,7 @@ class MLX90614 {
 
         return (((msb << 8) + lsb) * 0.02) - 0.01 - 273.15;
       }
-      return null;
+      throw MLX90614InvalidTemperature(register);
     } on MLX90614InvalidTemperature {
       rethrow;
     } catch (e) {
@@ -65,11 +65,11 @@ class MLX90614 {
 
   Future<Map<String, double>> getRawData() async {
     try {
-      double? objTemp = await _readTemp(objTempRegister);
-      double? ambTemp = await _readTemp(ambTempRegister);
+      final objTemp = await _readTemp(objTempRegister);
+      final ambTemp = await _readTemp(ambTempRegister);
 
-      objectTemperature = objTemp ?? objectTemperature;
-      ambientTemperature = ambTemp ?? ambientTemperature;
+      objectTemperature = objTemp;
+      ambientTemperature = ambTemp;
 
       return {
         'objectTemperature': objectTemperature,
