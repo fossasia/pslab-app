@@ -56,23 +56,20 @@ class MapScreen extends StatelessWidget {
                 ),
               ],
             ),
-            RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution(
-                  appLocalizations.openStreetMapContributors,
-                  onTap: () async {
-                    final uri =
-                        Uri.parse('https://openstreetmap.org/copyright');
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri);
-                    } else {
-                      logger.e(
-                        'Could not launch https://openstreetmap.org/copyright',
-                      );
-                    }
-                  },
-                ),
-              ],
+            ExpandableAttributionLayer(
+              expandedBuilder: (context) => InkWell(
+                onTap: () async {
+                  final uri = Uri.parse('https://openstreetmap.org/copyright');
+                  if (await canLaunchUrl(uri)) {
+                    await launchUrl(uri);
+                  } else {
+                    logger.e(
+                      'Could not launch https://openstreetmap.org/copyright',
+                    );
+                  }
+                },
+                child: Text(appLocalizations.openStreetMapContributors),
+              ),
             ),
           ],
         ),
