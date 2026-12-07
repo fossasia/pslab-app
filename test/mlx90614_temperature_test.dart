@@ -10,6 +10,7 @@ class _ConnectedLab extends Fake implements ScienceLab {
 }
 
 class _TemperatureBus extends Fake implements I2C {
+  int? shortRegister;
   final words = {
     MLX90614.objTempRegister: 0x3ad2,
     MLX90614.ambTempRegister: 0x3a98,
@@ -27,6 +28,7 @@ class _TemperatureBus extends Fake implements I2C {
     if (deviceAddress != MLX90614.address || bytesToRead != 3) {
       throw ArgumentError("Unexpected MLX90614 bus request");
     }
+    if (registerAddress == shortRegister) return [0];
     final word = words[registerAddress]!;
     return [word & 0xff, word >> 8, 0];
   }
@@ -61,6 +63,14 @@ void main() {
     }
 
     bus.words[MLX90614.objTempRegister] = 0x3bd2;
+    bus.shortRegister = MLX90614.ambTempRegister;
+    await tester.pump(const Duration(seconds: 1));
+    expect(provider.hasCurrentSample, isFalse);
+    expect(provider.objectTemperature, previous);
+    expect(provider.objectTemperatureData, hasLength(1));
+    expect(provider.collectedReadings, 1);
+
+    bus.shortRegister = null;
     await tester.pump(const Duration(seconds: 1));
     expect(provider.hasCurrentSample, isTrue);
     expect(provider.objectTemperatureData, hasLength(2));
