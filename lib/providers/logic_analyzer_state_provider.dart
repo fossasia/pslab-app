@@ -447,14 +447,17 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
 
   void singleChannelRisingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
+    final channelOffset = 2 * currentChannel;
 
-    for (int i = 1; i < xData.length; i += 6) {
-      tempInput.add(FlSpot(
-          xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
-      tempInput.add(FlSpot(xData[i + 1].toDouble(),
-          (yData[i + 1] + 2 * currentChannel).toDouble()));
-      tempInput.add(FlSpot(xData[i + 2].toDouble(),
-          (yData[i + 2] + 2 * currentChannel).toDouble()));
+    for (int i = 1; i < xData.length; i++) {
+      if (yData[i] <= yData[i - 1]) continue;
+
+      final time = xData[i];
+      final low = yData[i - 1] + channelOffset;
+      final high = yData[i] + channelOffset;
+      tempInput.add(FlSpot(time, low));
+      tempInput.add(FlSpot(time, high));
+      tempInput.add(FlSpot(time, low));
     }
 
     setDataSet();
