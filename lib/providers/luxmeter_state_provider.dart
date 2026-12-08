@@ -291,12 +291,15 @@ class LuxMeterStateProvider extends ChangeNotifier {
   }
 
   void startPlayback(List<List<dynamic>> data) {
-    if (data.length <= 2) return;
-    _playbackStartTimestamp = int.tryParse(data[2][0].toString())?.toInt();
+    // The export starts with a metadata row and a column header row.
+    const firstSampleIndex = 2;
+    if (data.length <= firstSampleIndex) return;
+    _playbackStartTimestamp =
+        int.tryParse(data[firstSampleIndex][0].toString());
     _isPlayingBack = true;
     _isPlaybackPaused = false;
     _playbackData = data;
-    _playbackIndex = 1;
+    _playbackIndex = firstSampleIndex;
 
     _timeTimer?.cancel();
     _lightSubscription?.cancel();
