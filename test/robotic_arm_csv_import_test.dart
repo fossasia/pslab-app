@@ -125,7 +125,7 @@ void main() {
     expect(oversizedRows, isEmpty);
   });
 
-  testWidgets('plays valid channels in a mixed-range timeline step',
+  testWidgets('plays and summarizes valid channels in a mixed-range step',
       (tester) async {
     final lab = _PlaybackLab();
     final provider = RoboticArmStateProvider()..scienceLab = lab;
@@ -138,13 +138,25 @@ void main() {
     provider.timelineDegrees[0] = [270, null, 45, 10];
     provider.togglePlayPause(scrollAmountPerTick: 1);
     await tester.pump(const Duration(seconds: 1));
-    provider.togglePlayPause(scrollAmountPerTick: 1);
-    await tester.pumpWidget(const SizedBox());
-    provider.timelineScrollController.dispose();
-    provider.dispose();
+    provider.stopScrolling(resetPosition: false);
     expect(lab.commands, [
       [null, null, 45.0, 10.0],
     ]);
+    final skipped = provider.generateSummary(0, provider.maxAngle);
+    expect(skipped['spots'], isEmpty);
+    expect(skipped['dutyList'], isEmpty);
+    expect(provider.generateSummary(2, provider.maxAngle)['avgAngle'], 45.0);
+    expect(provider.timelineDegrees[0], [270.0, null, 45.0, 10.0]);
+
+    provider.setSelectedMaxAngle('360');
+    provider.togglePlayPause(scrollAmountPerTick: 1);
+    await tester.pump(const Duration(seconds: 1));
+    provider.stopScrolling(resetPosition: false);
+    expect(lab.commands.last, [270.0, null, 45.0, 10.0]);
+    expect(provider.generateSummary(0, provider.maxAngle)['avgAngle'], 270.0);
+    await tester.pumpWidget(const SizedBox());
+    provider.timelineScrollController.dispose();
+    provider.dispose();
   });
 
   test('does not import the servo timeline under another instrument', () async {

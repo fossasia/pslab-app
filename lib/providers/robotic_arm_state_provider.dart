@@ -148,6 +148,9 @@ class RoboticArmStateProvider extends ChangeNotifier {
     });
   }
 
+  double? _playableAngle(double? angle, int limit) =>
+      angle != null && angle >= 0 && angle <= limit ? angle : null;
+
   void togglePlayPause({required double scrollAmountPerTick}) {
     if (isPlaying) {
       _timelineTimer?.cancel();
@@ -175,7 +178,7 @@ class RoboticArmStateProvider extends ChangeNotifier {
         final limit = maxAngle;
         final angles = [
           for (final angle in timelineDegrees[timelinePosition])
-            if (angle != null && angle >= 0 && angle <= limit) angle else null,
+            _playableAngle(angle, limit),
         ];
         if (scienceLab.isConnected() && angles.any((angle) => angle != null)) {
           try {
@@ -306,7 +309,7 @@ class RoboticArmStateProvider extends ChangeNotifier {
     double time = 0;
 
     for (final entry in pwmData) {
-      final angle = entry[servoIndex];
+      final angle = _playableAngle(entry[servoIndex], maxAngle);
 
       if (angle == null) {
         time += periodMs;
