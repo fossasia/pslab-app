@@ -142,18 +142,26 @@ void main() {
     expect(lab.commands, [
       [null, null, 45.0, 10.0],
     ]);
-    final skipped = provider.generateSummary(0, provider.maxAngle);
+    final skipped = provider.generateSummary(0);
     expect(skipped['spots'], isEmpty);
     expect(skipped['dutyList'], isEmpty);
-    expect(provider.generateSummary(2, provider.maxAngle)['avgAngle'], 45.0);
+    expect(provider.generateSummary(2)['avgAngle'], 45.0);
     expect(provider.timelineDegrees[0], [270.0, null, 45.0, 10.0]);
 
     provider.setSelectedMaxAngle('360');
     provider.togglePlayPause(scrollAmountPerTick: 1);
     await tester.pump(const Duration(seconds: 1));
+    provider.setSelectedMaxAngle('180');
+    provider.setSelectedFrequency(provider.appLocalizations.frequency100Hz);
+    provider.timelineDegrees[1] = [90, null, null, null];
+    await tester.pump(const Duration(seconds: 1));
     provider.stopScrolling(resetPosition: false);
-    expect(lab.commands.last, [270.0, null, 45.0, 10.0]);
-    expect(provider.generateSummary(0, provider.maxAngle)['avgAngle'], 270.0);
+    expect(lab.commands[1], [270.0, null, 45.0, 10.0]);
+    expect(lab.commands[2], [90.0, null, null, null]);
+    final mixed = provider.generateSummary(0);
+    expect(mixed['maxAngle'], 270.0);
+    expect(mixed['minAngle'], 90.0);
+    expect(mixed['dutyList'], [closeTo(18, 0.01), closeTo(17, 0.01)]);
     await tester.pumpWidget(const SizedBox());
     provider.timelineScrollController.dispose();
     provider.dispose();

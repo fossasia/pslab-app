@@ -54,9 +54,6 @@ class _RoboticArmScreenState extends State<RoboticArmScreen> {
       showDialog(
         context: context,
         builder: (_) => PlaybackSummaryDialog(
-          frequency: int.parse(provider.selectedFrequency
-              .replaceAll(appLocalizations.hzSuffix, '')),
-          maxAngle: provider.maxAngle,
           getSummary: provider.generateSummary,
         ),
       );
