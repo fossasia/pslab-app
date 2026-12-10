@@ -89,7 +89,9 @@ class AnalyticsClass {
     double det = m11 * m22 - m12 * m12;
     double a = 0;
     double b = 0;
-    if (det > 1e-9 * n * n) {
+    // Relative to m11 and m22, as both are small at low frequencies. The sine
+    // term is only rounding noise at the Nyquist frequency.
+    if (m11 > 1e-12 * n && det > 1e-9 * m11 * m22) {
       a = (r1 * m22 - r2 * m12) / det;
       b = (r2 * m11 - r1 * m12) / det;
     } else if (m22 > 0) {

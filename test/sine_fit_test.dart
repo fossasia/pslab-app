@@ -40,6 +40,14 @@ void main() {
     expect(fit[1], closeTo(100, 0.1));
   });
 
+  test('sineFit of a very low frequency', () {
+    final x = List<double>.generate(512, (i) => i * 1750 / 512);
+    final y = x.map((t) => 2 * sin(2 * pi * 10 * t * 1e-6 + 0.3)).toList();
+    final fit = AnalyticsClass().sineFit(x, y);
+    expect(fit[0], closeTo(2, 1e-6));
+    expect(fit[1], closeTo(10, 1e-6));
+  });
+
   test('sineFit of a single sample has no wave', () {
     expect(AnalyticsClass().sineFit([0], [1.5]), [0, 0, 1.5, 0]);
   });
