@@ -32,6 +32,14 @@ void main() {
     expect(fit[1], closeTo(250000, 1e-3));
   });
 
+  test('sineFit of less than a quarter period', () {
+    final x = List<double>.generate(512, (i) => i * 1750 / 512);
+    final y = x.map((t) => sin(2 * pi * 100 * t * 1e-6 + 0.3)).toList();
+    final fit = AnalyticsClass().sineFit(x, y);
+    expect(fit[0], closeTo(1, 1e-3));
+    expect(fit[1], closeTo(100, 0.1));
+  });
+
   test('sineFit of a single sample has no wave', () {
     expect(AnalyticsClass().sineFit([0], [1.5]), [0, 0, 1.5, 0]);
   });

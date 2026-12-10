@@ -25,7 +25,7 @@ class AnalyticsClass {
 
     // Search around the peak for the frequency with the smallest error.
     double width = 1 / (n * step);
-    double low = max(peak / (spectrum.length * step) - width, width / 4);
+    double low = max(peak / (spectrum.length * step) - width, width / 20);
     double nyquist = 0.5 / step;
     double spacing = 2 * width / 40;
     double frequency = low;
