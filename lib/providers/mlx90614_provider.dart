@@ -34,6 +34,7 @@ class MLX90614Provider extends ChangeNotifier {
   double _currentTime = 0.0;
   static const int maxDataPoints = 1000;
 
+  /// Whether the temperature cards have a pair to show.
   bool get hasCurrentSample => _hasCurrentSample;
 
   double get objectTemperature => _objectTemperature;
@@ -94,6 +95,7 @@ class MLX90614Provider extends ChangeNotifier {
         Timer.periodic(Duration(milliseconds: _timegapMs), (timer) async {
       if (_isFetching || _isDisposed) return;
       _isFetching = true;
+      _currentTime += _timegapMs / 1000.0;
 
       try {
         await _fetchSensorData();
@@ -110,10 +112,12 @@ class MLX90614Provider extends ChangeNotifier {
         if (!_rejectingSamples) {
           logger.w(error.message);
           _rejectingSamples = true;
+        }
+      } catch (e) {
+        if (_hasCurrentSample) {
           _hasCurrentSample = false;
           if (!_isDisposed) notifyListeners();
         }
-      } catch (e) {
         String errorMsg = e.toString();
         if (errorMsg.contains("Expected")) {
           logger.w('MLX90614 dropped a frame. Skipping gracefully...');
@@ -144,8 +148,6 @@ class MLX90614Provider extends ChangeNotifier {
       _rejectingSamples = false;
       _objectTemperature = rawData['objectTemperature'] ?? 0.0;
       _ambientTemperature = rawData['ambientTemperature'] ?? 0.0;
-
-      _currentTime += _timegapMs / 1000.0;
 
       _addDataPoint(_objectTemperatureData, _objectTemperature);
       _addDataPoint(_ambientTemperatureData, _ambientTemperature);
