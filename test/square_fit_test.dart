@@ -1,0 +1,30 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pslab/communication/analytics_class.dart';
+
+void main() {
+  // 5 ms of a 1 kHz square wave, one sample per microsecond.
+  final x = List<double>.generate(5000, (i) => i.toDouble());
+  List<double> square(double high, double low, double duty) =>
+      x.map((t) => (t + 100) % 1000 < 1000 * duty ? high : low).toList();
+
+  for (final wave in [
+    [3.0, -3.0, 0.5],
+    [4.0, 3.0, 0.5],
+    [-1.0, -3.0, 0.5],
+    [3.0, -3.0, 0.25],
+  ]) {
+    test('squareFit of high, low, duty = $wave', () {
+      final [high, low, duty] = wave;
+      final fit = AnalyticsClass().squareFit(x, square(high, low, duty));
+      expect(fit[0], closeTo((high - low) / 2, 1e-9));
+      expect(fit[1], closeTo(1000, 1e-9));
+      expect(fit[2], closeTo(900, 1e-9));
+      expect(fit[3], closeTo(duty, 1e-9));
+      expect(fit[4], closeTo((high + low) / 2, 1e-9));
+    });
+  }
+
+  test('squareFit of a flat signal is empty', () {
+    expect(AnalyticsClass().squareFit(x, List.filled(x.length, 1.0)), isEmpty);
+  });
+}
