@@ -103,10 +103,14 @@ class AnalyticsClass {
       double a = yReal[i - 1], b = yReal[i], c = yReal[i + 1];
       y[i] = max(min(a, b), min(max(a, b), c));
     }
-    // The first and last samples have one neighbour, so take its value.
+    // The first and last samples have one neighbour. Take its value only if
+    // they are outside the range of the others, as an edge can be next to them.
     if (y.length > 2) {
-      y.first = y[1];
-      y.last = y[y.length - 2];
+      List<double> inner = y.sublist(1, y.length - 1);
+      double top = inner.reduce(max);
+      double bottom = inner.reduce(min);
+      if (y.first > top || y.first < bottom) y.first = y[1];
+      if (y.last > top || y.last < bottom) y.last = y[y.length - 2];
     }
     double mx = y.reduce(max);
     double mn = y.reduce(min);
