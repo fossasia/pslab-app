@@ -32,6 +32,16 @@ void main() {
     expect(fit[3], closeTo(0.5, 1e-9));
   });
 
+  test('squareFit ignores single spikes', () {
+    final y = square(3, -3, 0.5);
+    y[1200] = 20;
+    y[2700] = -20;
+    final fit = AnalyticsClass().squareFit(x, y);
+    expect(fit[0], closeTo(3, 1e-9));
+    expect(fit[1], closeTo(1000, 1e-9));
+    expect(fit[3], closeTo(0.5, 1e-9));
+  });
+
   test('squareFit of an empty signal is empty', () {
     expect(AnalyticsClass().squareFit([], []), isEmpty);
   });

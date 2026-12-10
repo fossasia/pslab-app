@@ -97,8 +97,14 @@ class AnalyticsClass {
   /// signal does not have two rising edges.
   List<double> squareFit(List<double> xReal, List<double> yReal) {
     if (yReal.isEmpty) return [];
-    double mx = yReal.reduce(max);
-    double mn = yReal.reduce(min);
+    // A median of three samples removes single spikes and keeps the edges.
+    List<double> y = List.of(yReal);
+    for (int i = 1; i < y.length - 1; i++) {
+      double a = yReal[i - 1], b = yReal[i], c = yReal[i + 1];
+      y[i] = max(min(a, b), min(max(a, b), c));
+    }
+    double mx = y.reduce(max);
+    double mn = y.reduce(min);
     double middle = (mx + mn) / 2;
     // Hysteresis, so that noise around the middle is not counted as an edge.
     double margin = (mx - mn) / 4;
@@ -106,13 +112,13 @@ class AnalyticsClass {
     List<int> risingEdges = [];
     bool? isHigh;
     int crossing = 0;
-    for (int i = 0; i < yReal.length; i++) {
+    for (int i = 0; i < y.length; i++) {
       // The edge is where the middle is crossed, not where it is confirmed.
-      if (i > 0 && yReal[i - 1] <= middle && yReal[i] > middle) crossing = i;
-      if (yReal[i] > middle + margin) {
+      if (i > 0 && y[i - 1] <= middle && y[i] > middle) crossing = i;
+      if (y[i] > middle + margin) {
         if (isHigh == false) risingEdges.add(crossing);
         isHigh = true;
-      } else if (yReal[i] < middle - margin) {
+      } else if (y[i] < middle - margin) {
         isHigh = false;
       }
     }
@@ -126,11 +132,11 @@ class AnalyticsClass {
     int countHigh = 0;
     int countLow = 0;
     for (int i = first; i < last; i++) {
-      if (yReal[i] > middle) {
-        sumHigh += yReal[i];
+      if (y[i] > middle) {
+        sumHigh += y[i];
         countHigh++;
       } else {
-        sumLow += yReal[i];
+        sumLow += y[i];
         countLow++;
       }
     }
