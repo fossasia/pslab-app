@@ -103,6 +103,11 @@ class AnalyticsClass {
       double a = yReal[i - 1], b = yReal[i], c = yReal[i + 1];
       y[i] = max(min(a, b), min(max(a, b), c));
     }
+    // The first and last samples have one neighbour, so take its value.
+    if (y.length > 2) {
+      y.first = y[1];
+      y.last = y[y.length - 2];
+    }
     double mx = y.reduce(max);
     double mn = y.reduce(min);
     double middle = (mx + mn) / 2;
