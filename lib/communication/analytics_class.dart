@@ -91,118 +91,55 @@ class AnalyticsClass {
     return [returnAmplitude, returnFrequency, returnOffset, returnPhase];
   }
 
-//---------------------------- Square Fit ---------------------------------//
+  //---------------------------- Square Fit ---------------------------------//
+  /// Returns [amplitude, frequency in Hz, time of the first rising edge,
+  /// duty cycle, offset] for [xReal] in microseconds, or an empty list if the
+  /// signal does not have two rising edges.
   List<double> squareFit(List<double> xReal, List<double> yReal) {
     double mx = yReal.reduce(max);
-    double mn = xReal.reduce(min);
-    double offset = (mx + mn) / 2;
-    double sumGreaterThanOffset = 0;
-    double sumLesserThanOffset = 0;
-    double n1 = 0;
-    double n2 = 0;
-    List<double> yTmp = List<double>.filled(yReal.length, 0);
-    List<double> yReal2 = List<double>.filled(yReal.length, 0);
-    List<double> initialValues;
-    double returnOffset;
-    double returnFrequency;
-    double returnAmplitude;
-    double returnPhase;
-    double returnDC;
+    double mn = yReal.reduce(min);
+    double middle = (mx + mn) / 2;
+    // Hysteresis, so that noise around the middle is not counted as an edge.
+    double margin = (mx - mn) / 4;
 
+    List<int> risingEdges = [];
+    bool? isHigh;
     for (int i = 0; i < yReal.length; i++) {
-      yReal2[i] = yReal[i] - offset;
-    }
-
-    for (int i = 0; i < yReal.length; i++) {
-      if (yReal[i] > offset) {
-        sumGreaterThanOffset += yReal[i];
-        yTmp[i] = 2;
-        n1++;
-      } else if (yReal[i] < offset) {
-        sumLesserThanOffset += yReal[i];
-        yTmp[i] = 0;
-        n2++;
+      if (yReal[i] > middle + margin) {
+        if (isHigh == false) risingEdges.add(i);
+        isHigh = true;
+      } else if (yReal[i] < middle - margin) {
+        isHigh = false;
       }
     }
+    if (risingEdges.length < 2) return [];
 
-    double amplitude = (sumGreaterThanOffset / n1) - (sumLesserThanOffset / n2);
-    List<bool> bools = List.filled(yTmp.length - 1, false);
-    double tmp;
-    for (int i = 0; i < yTmp.length - 1; i++) {
-      tmp = yTmp[i + 1] - yTmp[i];
-      tmp = tmp.abs();
-      bools[i] = tmp > 1;
-    }
-    List<double> edges = List<double>.filled(bools.length, 0);
-    List<double> levels = List<double>.filled(bools.length, 0);
-    int j = 0;
-    for (int i = 0; i < bools.length; i++) {
-      if (bools[i]) {
-        edges[j] = xReal[i];
-        levels[j] = yTmp[i];
-        j++;
-      }
-    }
-
-    double frequency = 1 / (edges[2] - edges[0]);
-    double phase = edges[0];
-    double dc = 0.5;
-
-    if (edges.length >= 4) {
-      if (levels[0] == 0) {
-        dc = (edges[1] - edges[0]) / (edges[2] - edges[0]);
+    // Average the levels and the duty cycle over whole periods.
+    int first = risingEdges.first;
+    int last = risingEdges.last;
+    double sumHigh = 0;
+    double sumLow = 0;
+    int countHigh = 0;
+    int countLow = 0;
+    for (int i = first; i < last; i++) {
+      if (yReal[i] > middle) {
+        sumHigh += yReal[i];
+        countHigh++;
       } else {
-        dc = (edges[2] - edges[1]) / (edges[3] - edges[1]);
-        phase = edges[1];
+        sumLow += yReal[i];
+        countLow++;
       }
     }
-
-    initialValues = [amplitude, frequency, phase, dc, 0];
-
-    LevenbergMarquardt optimizer = LevenbergMarquardt(
-      ParametrizedUnaryFunction.list(
-        DataType.float,
-        5,
-        (List<double> params) {
-          double amp = params[0];
-          double freq = params[1];
-          double phase = params[2];
-          double dc = params[3];
-          double offset = params[4];
-          return (x) => (offset +
-              amp * signalSquare(2 * pi * freq * (x - phase), freq, dc));
-        },
-      ),
-      initialValues: initialValues,
-    );
-
-    LevenbergMarquardtResult result = optimizer.fit(
-      xs: Vector.fromList(DataType.float, xReal),
-      ys: Vector.fromList(DataType.float, yReal2),
-    );
-
-    amplitude = result.parameters[0];
-    frequency = result.parameters[1];
-    phase = result.parameters[2];
-    dc = result.parameters[3];
-    returnOffset = result.parameters[4];
-
-    if (frequency < 0) {
-      logger.w("squareFit: Negative frequency");
-    }
-
-    returnOffset += offset;
-    returnFrequency = 1e6 * frequency.abs();
-    returnAmplitude = amplitude.abs();
-    returnPhase = phase;
-    returnDC = dc;
+    double high = sumHigh / countHigh;
+    double low = sumLow / countLow;
+    double period = (xReal[last] - xReal[first]) / (risingEdges.length - 1);
 
     return [
-      returnAmplitude,
-      returnFrequency,
-      returnPhase,
-      returnDC,
-      returnOffset
+      (high - low) / 2,
+      1e6 / period,
+      xReal[first],
+      countHigh / (last - first),
+      (high + low) / 2,
     ];
   }
 
@@ -318,13 +255,5 @@ class AnalyticsClass {
       }
     }
     return result;
-  }
-
-  double signalSquare(double xAxisValue, double freq, double dc) {
-    if (xAxisValue % (2 * pi * freq) <= dc) {
-      return 1;
-    } else {
-      return -1;
-    }
   }
 }
