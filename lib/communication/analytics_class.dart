@@ -105,9 +105,12 @@ class AnalyticsClass {
 
     List<int> risingEdges = [];
     bool? isHigh;
+    int crossing = 0;
     for (int i = 0; i < yReal.length; i++) {
+      // The edge is where the middle is crossed, not where it is confirmed.
+      if (i > 0 && yReal[i - 1] <= middle && yReal[i] > middle) crossing = i;
       if (yReal[i] > middle + margin) {
-        if (isHigh == false) risingEdges.add(i);
+        if (isHigh == false) risingEdges.add(crossing);
         isHigh = true;
       } else if (yReal[i] < middle - margin) {
         isHigh = false;
