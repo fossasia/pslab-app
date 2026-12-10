@@ -154,6 +154,26 @@ class DataService {
     }
   }
 
+  String _extractFileName(String path) {
+    final segments =
+        path.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty).toList();
+    return segments.isNotEmpty ? segments.last : '';
+  }
+
+  Future<bool> _hasExactDirectoryEntry(Directory dir, String entryName) async {
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (_extractFileName(entity.path) == entryName) {
+          return true;
+        }
+      }
+      return false;
+    } catch (e) {
+      logger.w('Failed to inspect directory entries in ${dir.path}: $e');
+      return true;
+    }
+  }
+
   Future<String?> renameFile(String filePath, String newBaseName) async {
     try {
       final file = File(filePath);
@@ -162,15 +182,38 @@ class DataService {
       final trimmed = newBaseName.trim().replaceAll(RegExp(r'[\\/]'), '');
       if (trimmed.isEmpty) return null;
 
-      final extension = file.path.split('.').last;
-      final newName =
-          trimmed.endsWith('.$extension') ? trimmed : '$trimmed.$extension';
-      final newPath = '${file.parent.path}/$newName';
+      final currentFileName = _extractFileName(file.path);
+      final dotIndex = currentFileName.lastIndexOf('.');
+      final extension = (dotIndex > 0 && dotIndex < currentFileName.length - 1)
+          ? currentFileName.substring(dotIndex + 1)
+          : '';
 
-      if (newPath == filePath) return filePath;
-      if (await File(newPath).exists()) {
-        logger.w('Cannot rename: $newName already exists.');
-        return null;
+      final newName = extension.isEmpty
+          ? trimmed
+          : (trimmed.toLowerCase().endsWith('.${extension.toLowerCase()}')
+              ? trimmed
+              : '$trimmed.$extension');
+
+      final parentPath = file.parent.path;
+      final newPath = parentPath.endsWith(Platform.pathSeparator) ||
+              parentPath.endsWith('/')
+          ? '$parentPath$newName'
+          : '$parentPath${Platform.pathSeparator}$newName';
+
+      if (newName == currentFileName) return filePath;
+      final destType = await FileSystemEntity.type(newPath, followLinks: false);
+      if (destType != FileSystemEntityType.notFound) {
+        final isSameFile = destType != FileSystemEntityType.directory &&
+            await FileSystemEntity.identical(file.path, newPath);
+        final isCaseOnlyRename =
+            newName.toLowerCase() == currentFileName.toLowerCase();
+        final hasExactDestEntry = isSameFile && isCaseOnlyRename
+            ? await _hasExactDirectoryEntry(file.parent, newName)
+            : true;
+        if (!isSameFile || !isCaseOnlyRename || hasExactDestEntry) {
+          logger.w('Cannot rename: $newName already exists.');
+          return null;
+        }
       }
 
       final renamed = await file.rename(newPath);
