@@ -188,6 +188,8 @@ class LuxMeterStateProvider extends ChangeNotifier {
       _startTime = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
       final bh1750 = _bh1750!;
+      final pollClock = Stopwatch()..start();
+      var nextPollDeadlineMs = intervalMs;
       _bh1750PollingActive = true;
 
       Future<void> pollBH1750() async {
@@ -212,7 +214,17 @@ class LuxMeterStateProvider extends ChangeNotifier {
           _handleSensorError(e);
         } finally {
           if (_bh1750PollingActive && identical(_bh1750, bh1750)) {
-            _luxTimer = Timer(Duration(milliseconds: intervalMs), pollBH1750);
+            nextPollDeadlineMs += intervalMs;
+            final elapsedMs = pollClock.elapsedMilliseconds;
+            if (nextPollDeadlineMs < elapsedMs) {
+              final missedPeriods =
+                  ((elapsedMs - nextPollDeadlineMs) ~/ intervalMs) + 1;
+              nextPollDeadlineMs += missedPeriods * intervalMs;
+            }
+            _luxTimer = Timer(
+              Duration(milliseconds: nextPollDeadlineMs - elapsedMs),
+              pollBH1750,
+            );
           }
         }
       }
