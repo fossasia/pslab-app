@@ -11,6 +11,7 @@ class _ConnectedLab extends Fake implements ScienceLab {
 
 class _TemperatureBus extends Fake implements I2C {
   int? shortRegister;
+  bool disconnected = false;
   final words = {
     MLX90614.objTempRegister: 0x3ad2,
     MLX90614.ambTempRegister: 0x3a98,
@@ -25,6 +26,7 @@ class _TemperatureBus extends Fake implements I2C {
     int registerAddress,
     int bytesToRead,
   ) async {
+    if (disconnected) throw Exception('Device not connected');
     if (deviceAddress != MLX90614.address || bytesToRead != 3) {
       throw ArgumentError("Unexpected MLX90614 bus request");
     }
@@ -35,7 +37,8 @@ class _TemperatureBus extends Fake implements I2C {
 }
 
 void main() {
-  testWidgets('hides rejected samples until the next valid pair',
+  testWidgets(
+      'retains readings through invalid samples without compressing time',
       (tester) async {
     final bus = _TemperatureBus();
     final provider = MLX90614Provider();
@@ -56,7 +59,7 @@ void main() {
     bus.words[MLX90614.objTempRegister] = 0xbbd2;
     for (var i = 0; i < 2; i++) {
       await tester.pump(const Duration(seconds: 1));
-      expect(provider.hasCurrentSample, isFalse);
+      expect(provider.hasCurrentSample, isTrue);
       expect(provider.objectTemperature, previous);
       expect(provider.objectTemperatureData, hasLength(1));
       expect(provider.collectedReadings, 1);
@@ -65,7 +68,7 @@ void main() {
     bus.words[MLX90614.objTempRegister] = 0x3bd2;
     bus.shortRegister = MLX90614.ambTempRegister;
     await tester.pump(const Duration(seconds: 1));
-    expect(provider.hasCurrentSample, isFalse);
+    expect(provider.hasCurrentSample, isTrue);
     expect(provider.objectTemperature, previous);
     expect(provider.objectTemperatureData, hasLength(1));
     expect(provider.collectedReadings, 1);
@@ -74,7 +77,22 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(provider.hasCurrentSample, isTrue);
     expect(provider.objectTemperatureData, hasLength(2));
+    expect(provider.objectTemperatureData.map((point) => point.x), [1, 5]);
     expect(provider.collectedReadings, 2);
+
+    final recoveredObject = provider.objectTemperature;
+    final recoveredAmbient = provider.ambientTemperature;
+    bus.disconnected = true;
+    await tester.pump(const Duration(seconds: 1));
+    expect(provider.hasCurrentSample, isFalse);
+    expect(provider.objectTemperature, recoveredObject);
+    expect(provider.ambientTemperature, recoveredAmbient);
+    expect(provider.collectedReadings, 2);
+
+    bus.disconnected = false;
+    await tester.pump(const Duration(seconds: 1));
+    expect(provider.hasCurrentSample, isTrue);
+    expect(provider.objectTemperatureData.map((point) => point.x), [1, 5, 7]);
     provider.toggleDataCollection();
   });
 
