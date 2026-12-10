@@ -23,4 +23,16 @@ void main() {
       });
     }
   }
+
+  test('sineFit of a tone at the Nyquist frequency', () {
+    final x = List<double>.generate(512, (i) => i * 2.0);
+    final y = List<double>.generate(512, (i) => i.isEven ? 1.0 : -1.0);
+    final fit = AnalyticsClass().sineFit(x, y);
+    expect(fit[0], closeTo(1, 1e-6));
+    expect(fit[1], closeTo(250000, 1e-3));
+  });
+
+  test('sineFit of a single sample has no wave', () {
+    expect(AnalyticsClass().sineFit([0], [1.5]), [0, 0, 1.5, 0]);
+  });
 }

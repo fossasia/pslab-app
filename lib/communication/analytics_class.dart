@@ -10,6 +10,8 @@ class AnalyticsClass {
   /// spaced. The phase refers to x = 0.
   List<double> sineFit(List<double> xReal, List<double> yReal) {
     int n = xReal.length;
+    // Not enough samples for an amplitude, a phase and an offset.
+    if (n < 3) return [0, 0, n == 0 ? 0 : yReal.arithmeticMean(), 0];
     double mean = yReal.arithmeticMean();
     double step = (xReal.last - xReal.first) / (n - 1);
 
@@ -17,26 +19,29 @@ class AnalyticsClass {
     // from the length of the spectrum and not from n.
     List<Complex> spectrum = fft(yReal.map((y) => Complex(y - mean)).toList());
     int peak = 1;
-    for (int i = 2; i < spectrum.length / 2; i++) {
+    for (int i = 2; i <= spectrum.length / 2; i++) {
       if (spectrum[i].abs() > spectrum[peak].abs()) peak = i;
     }
 
     // Search around the peak for the frequency with the smallest error.
     double width = 1 / (n * step);
     double low = max(peak / (spectrum.length * step) - width, width / 4);
+    double nyquist = 0.5 / step;
     double spacing = 2 * width / 40;
     double frequency = low;
     List<double> best = _fitAtFrequency(xReal, yReal, low);
     for (int i = 1; i <= 40; i++) {
-      List<double> fit = _fitAtFrequency(xReal, yReal, low + i * spacing);
+      List<double> fit =
+          _fitAtFrequency(xReal, yReal, min(low + i * spacing, nyquist));
       if (fit[3] < best[3]) {
         best = fit;
-        frequency = low + i * spacing;
+        frequency = min(low + i * spacing, nyquist);
       }
     }
     for (int i = 0; i < 40; i++) {
       spacing /= 2;
       for (double candidate in [frequency - spacing, frequency + spacing]) {
+        if (candidate <= 0 || candidate > nyquist) continue;
         List<double> fit = _fitAtFrequency(xReal, yReal, candidate);
         if (fit[3] < best[3]) {
           best = fit;
@@ -82,8 +87,15 @@ class AnalyticsClass {
     double r1 = sy - s * sumY / n;
     double r2 = cy - c * sumY / n;
     double det = m11 * m22 - m12 * m12;
-    double a = det == 0 ? 0 : (r1 * m22 - r2 * m12) / det;
-    double b = det == 0 ? 0 : (r2 * m11 - r1 * m12) / det;
+    double a = 0;
+    double b = 0;
+    if (det > 1e-9 * n * n) {
+      a = (r1 * m22 - r2 * m12) / det;
+      b = (r2 * m11 - r1 * m12) / det;
+    } else if (m22 > 0) {
+      // At the Nyquist frequency the sine term vanishes at every sample.
+      b = r2 / m22;
+    }
     double offset = (sumY - a * s - b * c) / n;
 
     double error = 0;
