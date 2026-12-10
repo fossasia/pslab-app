@@ -36,6 +36,8 @@ void main() {
     final y = square(3, -3, 0.5);
     y[1200] = 20;
     y[2700] = -20;
+    y.first = 20;
+    y.last = 20;
     final fit = AnalyticsClass().squareFit(x, y);
     expect(fit[0], closeTo(3, 1e-9));
     expect(fit[1], closeTo(1000, 1e-9));
