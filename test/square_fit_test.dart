@@ -44,6 +44,14 @@ void main() {
     expect(fit[3], closeTo(0.5, 1e-9));
   });
 
+  test('squareFit keeps an edge after the first sample', () {
+    final t = x.sublist(0, 512);
+    final y = t.map((t) => (t + 299) % 300 < 150 ? 3.0 : -3.0).toList();
+    final fit = AnalyticsClass().squareFit(t, y);
+    expect(fit[1], closeTo(1e6 / 300, 1e-9));
+    expect(fit[2], closeTo(1, 1e-9));
+  });
+
   test('squareFit of an empty signal is empty', () {
     expect(AnalyticsClass().squareFit([], []), isEmpty);
   });
