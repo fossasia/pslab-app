@@ -61,4 +61,26 @@ void main() {
       FlSpot(4, 2),
     ]);
   });
+
+  test('plots each pulse captured in every fourth rising edge mode', () {
+    final channel = DigitalChannel(0)
+      ..mode = DigitalChannel.everyFourthRisingEdge;
+    channel.loadData(LinkedHashMap.of({'LA1': 1}), [64, 128, 192]);
+    channel.generateAxes();
+
+    provider.plotChannel(
+      'EVERY FOURTH RISING EDGE',
+      channel.getXAxis(),
+      channel.getYAxis(),
+    );
+
+    expect(provider.dataSets.single, const [
+      FlSpot(2, 2),
+      FlSpot(2, 3),
+      FlSpot(2, 2),
+      FlSpot(3, 2),
+      FlSpot(3, 3),
+      FlSpot(3, 2),
+    ]);
+  });
 }
