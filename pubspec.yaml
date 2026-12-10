@@ -37,7 +37,7 @@ dependencies:
   carousel_slider: ^5.1.1
   vibration: ^3.3.0
   shared_preferences: ^2.5.6
-  csv: ^8.0.0
+  csv: ^8.0.2
   share_plus: ^13.3.1
   path_provider: ^2.1.6
   file_picker: ^13.4.1
