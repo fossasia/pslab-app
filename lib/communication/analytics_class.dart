@@ -5,90 +5,96 @@ import 'package:pslab/others/logger_service.dart';
 
 class AnalyticsClass {
   //---------------------------- Sine Fit ---------------------------------//
+  /// Returns [amplitude, frequency in Hz, offset, phase in degrees] of the sine
+  /// wave that fits [yReal] best, where [xReal] is in microseconds and evenly
+  /// spaced. The phase refers to x = 0.
   List<double> sineFit(List<double> xReal, List<double> yReal) {
     int n = xReal.length;
-    int index = 0;
-    List<double> frequencyArray = [];
-    List<double> yReal2 = List<double>.filled(yReal.length, 0);
-    List<double> yHat = [];
-    List<double> yHatSquare = [];
-    double maximum = 0;
-    double returnOffset = 0;
-    double frequency;
-    double returnFrequency;
-    double amplitude;
-    double returnAmplitude;
-    double phase;
-    double returnPhase;
-    List<double> initialValues;
-    List<Complex> complex;
+    double mean = yReal.arithmeticMean();
+    double step = (xReal.last - xReal.first) / (n - 1);
 
-    double offset = (yReal.reduce(max) + yReal.reduce(min)) / 2;
-    for (int i = 0; i < yReal.length; i++) {
-      yReal2[i] = yReal[i] - offset;
+    // The FFT pads the signal to a power of two, so the width of a bin follows
+    // from the length of the spectrum and not from n.
+    List<Complex> spectrum = fft(yReal.map((y) => Complex(y - mean)).toList());
+    int peak = 1;
+    for (int i = 2; i < spectrum.length / 2; i++) {
+      if (spectrum[i].abs() > spectrum[peak].abs()) peak = i;
     }
 
-    complex = fft(yReal2.map((x) => Complex(x)).toList());
-    yHat = fftToRfft(complex);
-    yHatSquare = List<double>.filled(yHat.length, 0);
-    for (int i = 0; i < yHat.length; i++) {
-      yHatSquare[i] = pow(yHat[i], 2).toDouble();
-      if (yHatSquare[i] > maximum) {
-        maximum = yHatSquare[i];
-        index = i;
+    // Search around the peak for the frequency with the smallest error.
+    double width = 1 / (n * step);
+    double low = max(peak / (spectrum.length * step) - width, width / 4);
+    double spacing = 2 * width / 40;
+    double frequency = low;
+    List<double> best = _fitAtFrequency(xReal, yReal, low);
+    for (int i = 1; i <= 40; i++) {
+      List<double> fit = _fitAtFrequency(xReal, yReal, low + i * spacing);
+      if (fit[3] < best[3]) {
+        best = fit;
+        frequency = low + i * spacing;
+      }
+    }
+    for (int i = 0; i < 40; i++) {
+      spacing /= 2;
+      for (double candidate in [frequency - spacing, frequency + spacing]) {
+        List<double> fit = _fitAtFrequency(xReal, yReal, candidate);
+        if (fit[3] < best[3]) {
+          best = fit;
+          frequency = candidate;
+        }
       }
     }
 
-    frequencyArray = rfftFrequency(n, (xReal[1] - xReal[0]) / (2 * pi));
-    frequency = frequencyArray[index];
-    frequency /= (2 * pi);
+    double a = best[0];
+    double b = best[1];
+    double phase = atan2(b, a) * 180 / pi;
+    return [
+      sqrt(a * a + b * b),
+      1e6 * frequency,
+      best[2],
+      (phase + 360) % 360,
+    ];
+  }
 
-    amplitude = (yReal.reduce(max) - yReal.reduce(min)) / 2;
-
-    phase = 0;
-
-    initialValues = [amplitude, frequency, phase, 0];
-
-    LevenbergMarquardt optimizer = LevenbergMarquardt(
-      ParametrizedUnaryFunction.list(
-        DataType.float,
-        4,
-        (List<double> params) {
-          double a1 = params[0];
-          double a2 = params[1];
-          double a3 = params[2];
-          double a4 = params[3];
-          return (x) => (a4 + a1 * sin((a2 * (2 * pi)).abs() * x + a3));
-        },
-      ),
-      initialValues: initialValues,
-    );
-
-    LevenbergMarquardtResult result = optimizer.fit(
-      xs: Vector.fromList(DataType.float, xReal),
-      ys: Vector.fromList(DataType.float, yReal2),
-    );
-
-    amplitude = result.parameters[0];
-    frequency = result.parameters[1];
-    phase = result.parameters[2];
-    returnOffset = result.parameters[3];
-
-    if (frequency < 0) {
-      logger.w("sineFit: Negative frequency");
+  /// Linear least squares fit of a * sin(wx) + b * cos(wx) + offset, returned
+  /// as [a, b, offset, sum of the squared errors].
+  List<double> _fitAtFrequency(
+      List<double> x, List<double> y, double frequency) {
+    double s = 0, c = 0, ss = 0, cc = 0, sc = 0, sy = 0, cy = 0, sumY = 0;
+    for (int i = 0; i < x.length; i++) {
+      double sine = sin(2 * pi * frequency * x[i]);
+      double cosine = cos(2 * pi * frequency * x[i]);
+      s += sine;
+      c += cosine;
+      ss += sine * sine;
+      cc += cosine * cosine;
+      sc += sine * cosine;
+      sy += sine * y[i];
+      cy += cosine * y[i];
+      sumY += y[i];
     }
+    int n = x.length;
 
-    returnOffset += offset;
-    returnPhase = ((phase) * 180 / (3.14));
-    if (amplitude < 0) {
-      returnPhase -= 180;
+    // Remove the offset from the normal equations, then solve for a and b.
+    double m11 = ss - s * s / n;
+    double m22 = cc - c * c / n;
+    double m12 = sc - s * c / n;
+    double r1 = sy - s * sumY / n;
+    double r2 = cy - c * sumY / n;
+    double det = m11 * m22 - m12 * m12;
+    double a = det == 0 ? 0 : (r1 * m22 - r2 * m12) / det;
+    double b = det == 0 ? 0 : (r2 * m11 - r1 * m12) / det;
+    double offset = (sumY - a * s - b * c) / n;
+
+    double error = 0;
+    for (int i = 0; i < n; i++) {
+      double residual = y[i] -
+          offset -
+          a * sin(2 * pi * frequency * x[i]) -
+          b * cos(2 * pi * frequency * x[i]);
+      error += residual * residual;
     }
-    if (returnPhase < 0) {
-      returnPhase = (returnPhase + 720) % 360;
-    }
-    returnFrequency = 1e6 * frequency.abs();
-    returnAmplitude = amplitude.abs();
-    return [returnAmplitude, returnFrequency, returnOffset, returnPhase];
+    return [a, b, offset, error];
   }
 
 //---------------------------- Square Fit ---------------------------------//

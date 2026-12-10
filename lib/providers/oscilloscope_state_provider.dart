@@ -692,7 +692,9 @@ class OscilloscopeStateProvider extends ChangeNotifier {
               for (int k = 0; k < 500; k++) {
                 double x = k * maxX / 500;
                 double y = offset +
-                    amp * sin(((freq * (2 * pi)).abs()) * x + phase * pi / 180);
+                    amp *
+                        sin(2 * pi * freq * (xFit.first + x) +
+                            phase * pi / 180);
                 curveFitEntries.last.add(FlSpot(x, y));
               }
             }
