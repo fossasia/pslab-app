@@ -139,6 +139,7 @@ class HardwareFilterProvider with ChangeNotifier {
     subscription = stream.listen(
       (_) => finish(true),
       onError: (Object _) => finish(false),
+      onDone: () => finish(false),
       cancelOnError: true,
     );
     return completer.future;
