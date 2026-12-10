@@ -712,12 +712,23 @@ class OscilloscopeStateProvider extends ChangeNotifier {
               double dc = sqFit[3];
               double offset = sqFit[4];
               double maxX = xFit.last - xFit.first;
+              // Place the curve like the waveform itself.
+              double timeShift = (!isLabrador &&
+                      isTriggerSelected &&
+                      masterTriggerTime != null)
+                  ? masterTriggerTime
+                  : xData[startIndex];
 
               for (int k = 0; k < 500; k++) {
                 double x = k * maxX / 500;
                 double cycle = (freq * (xFit.first + x - phase)) % 1;
                 double y = cycle < dc ? offset + amp : offset - amp;
-                curveFitEntries.last.add(FlSpot(x, y));
+                curveFitEntries.last.add(
+                  FlSpot(
+                    xFit.first + x - timeShift + xOffsets[channels[i]]!,
+                    y + yOffsets[channels[i]]!,
+                  ),
+                );
               }
             }
           }
