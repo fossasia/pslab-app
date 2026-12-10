@@ -71,16 +71,24 @@ class HardwareFilterProvider with ChangeNotifier {
   Future<void> setHardwareMode(HardwareMode mode) async {
     _userSelectedMode = true;
     if (_currentMode == mode) {
+      // Nothing to notify or probe, but the choice still has to be stored: a
+      // restore that is still pending would otherwise keep the previous value
+      // and bring it back on the next start.
+      await _persistMode(mode);
       return;
     }
     _currentMode = mode;
     notifyListeners();
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_prefKey, mode.index);
+    await _persistMode(mode);
     if (_currentMode == HardwareMode.inbuiltSensors && !_hasCheckedSensors) {
       await _checkDeviceSensorsDynamically();
     }
+  }
+
+  Future<void> _persistMode(HardwareMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefKey, mode.index);
   }
 
   Future<void> _checkDeviceSensorsDynamically() async {
@@ -111,12 +119,28 @@ class HardwareFilterProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> _isStreamActive(Stream<dynamic> stream, String name) async {
-    try {
-      await stream.first.timeout(const Duration(seconds: 2));
-      return true;
-    } catch (e) {
-      return false;
+  Future<bool> _isStreamActive(Stream<dynamic> stream, String name) {
+    final completer = Completer<bool>();
+    StreamSubscription<dynamic>? subscription;
+    Timer? timer;
+
+    // Cancel the subscription as well as the wait: a stream that never emits or
+    // errors would otherwise stay listened to for the lifetime of the provider.
+    void finish(bool active) {
+      if (completer.isCompleted) {
+        return;
+      }
+      timer?.cancel();
+      unawaited(subscription?.cancel());
+      completer.complete(active);
     }
+
+    timer = Timer(const Duration(seconds: 2), () => finish(false));
+    subscription = stream.listen(
+      (_) => finish(true),
+      onError: (Object _) => finish(false),
+      cancelOnError: true,
+    );
+    return completer.future;
   }
 }
