@@ -24,6 +24,14 @@ void main() {
     });
   }
 
+  test('squareFit places sloped edges at the middle crossing', () {
+    final period = [-3.0, -3.0, -1.0, 1.0, 3.0, 3.0, 3.0, 1.0, -1.0, -3.0];
+    final y = List<double>.generate(100, (i) => period[i % period.length]);
+    final fit = AnalyticsClass().squareFit(x.sublist(0, y.length), y);
+    expect(fit[2], closeTo(3, 1e-9));
+    expect(fit[3], closeTo(0.5, 1e-9));
+  });
+
   test('squareFit of an empty signal is empty', () {
     expect(AnalyticsClass().squareFit([], []), isEmpty);
   });
