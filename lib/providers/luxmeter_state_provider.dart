@@ -23,6 +23,7 @@ class LuxMeterStateProvider extends ChangeNotifier {
   StreamSubscription? _lightSubscription;
   Timer? _timeTimer;
   Timer? _luxTimer;
+  bool _bh1750PollingActive = false;
 
   final List<double> _luxData = [];
   final List<double> _timeData = [];
@@ -186,30 +187,37 @@ class LuxMeterStateProvider extends ChangeNotifier {
 
       _startTime = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
-      int lastUpdate = 0;
+      final bh1750 = _bh1750!;
+      _bh1750PollingActive = true;
 
-      _luxTimer = Timer.periodic(Duration(milliseconds: 10), (timer) async {
+      Future<void> pollBH1750() async {
+        if (!_bh1750PollingActive || !identical(_bh1750, bh1750)) return;
+
         try {
-          final lux = await _bh1750?.getRaw();
-          if (lux != null) {
-            _currentLux = lux;
-            _sensorAvailable = true;
+          final lux = await bh1750.getRaw();
+          if (!_bh1750PollingActive || !identical(_bh1750, bh1750)) return;
 
-            double currentTime =
-                (DateTime.now().millisecondsSinceEpoch / 1000.0) - _startTime;
+          _currentLux = lux;
+          _sensorAvailable = true;
 
-            if ((currentTime * 1000 - lastUpdate) >= intervalMs) {
-              lastUpdate = (currentTime * 1000).toInt();
-              _currentTime = currentTime;
-              _updateData();
-              notifyListeners();
-            }
-          }
+          final currentTime =
+              (DateTime.now().millisecondsSinceEpoch / 1000.0) - _startTime;
+          _currentTime = currentTime;
+          _updateData();
+          notifyListeners();
         } catch (e) {
+          if (!_bh1750PollingActive || !identical(_bh1750, bh1750)) return;
+
           logger.e("BH1750 read error: $e");
           _handleSensorError(e);
+        } finally {
+          if (_bh1750PollingActive && identical(_bh1750, bh1750)) {
+            _luxTimer = Timer(Duration(milliseconds: intervalMs), pollBH1750);
+          }
         }
-      });
+      }
+
+      _luxTimer = Timer(Duration(milliseconds: intervalMs), pollBH1750);
 
       logger.d(
           'BH1750 initialized with gain $gainValue at interval $intervalMs ms');
@@ -279,6 +287,7 @@ class LuxMeterStateProvider extends ChangeNotifier {
   }
 
   void disposeSensors() {
+    _bh1750PollingActive = false;
     _lightSubscription?.cancel();
     _timeTimer?.cancel();
     _luxTimer?.cancel();

@@ -1,20 +1,20 @@
 import 'package:pslab/communication/peripherals/i2c.dart';
 
 class BH1750 {
-  final String tag = "BH1750";
+  static final String tag = "BH1750";
 
-  final int powerOn = 0x01;
-  final int reset = 0x07;
-  final int res1000mLx = 0x10;
-  final int res500mLx = 0x11;
-  final int res4000mLx = 0x13;
+  static final int powerOn = 0x01;
+  static final  int reset = 0x07;
+  static final  int res1000mLx = 0x10;
+  static final  int res500mLx = 0x11;
+  static final  int res4000mLx = 0x13;
 
   final I2C i2c;
 
-  final List<int> gainChoices = [0x11, 0x10, 0x13];
-  final List<String> gainLiteralChoices = ["500mLx", "1000mLx", "4000mLx"];
+  static final  List<int> gainChoices = [res500mLx, res1000mLx, res4000mLx];
+  static final  List<String> gainLiteralChoices = ["500mLx", "1000mLx", "4000mLx"];
   int gain = 0;
-  final List<double> scaling = [2, 1, 0.25];
+  static final  List<double> scaling = [2, 1, 0.25];
 
   static const int numPlots = 1;
   static const List<String> plotNames = ["Lux"];
