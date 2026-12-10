@@ -24,6 +24,10 @@ void main() {
     });
   }
 
+  test('squareFit of an empty signal is empty', () {
+    expect(AnalyticsClass().squareFit([], []), isEmpty);
+  });
+
   test('squareFit of a flat signal is empty', () {
     expect(AnalyticsClass().squareFit(x, List.filled(x.length, 1.0)), isEmpty);
   });

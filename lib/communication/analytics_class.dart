@@ -96,6 +96,7 @@ class AnalyticsClass {
   /// duty cycle, offset] for [xReal] in microseconds, or an empty list if the
   /// signal does not have two rising edges.
   List<double> squareFit(List<double> xReal, List<double> yReal) {
+    if (yReal.isEmpty) return [];
     double mx = yReal.reduce(max);
     double mn = yReal.reduce(min);
     double middle = (mx + mn) / 2;
