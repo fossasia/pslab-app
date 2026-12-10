@@ -133,11 +133,11 @@ class PacketHandler {
 
   Future<int> getByte() async {
     try {
-      int numBytesRead = await _commonRead(3);
-      if (numBytesRead == 3) {
+      int numBytesRead = await _commonRead(1);
+      if (numBytesRead == 1) {
         return _buffer[0];
       } else {
-        logger.e("Error in getting voltage");
+        logger.e("Error in reading byte");
       }
     } catch (e) {
       logger.e(e);
