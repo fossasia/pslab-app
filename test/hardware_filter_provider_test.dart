@@ -83,7 +83,8 @@ void main() {
     expect(prefs.getInt(prefKey), HardwareMode.inbuiltSensors.index);
   });
 
-  test('a selection made before restore is stored and survives a restart', () async {
+  test('a selection made before restore is stored and survives a restart',
+      () async {
     SharedPreferences.setMockInitialValues({
       prefKey: HardwareMode.inbuiltSensors.index,
     });
