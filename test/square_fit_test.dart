@@ -44,6 +44,14 @@ void main() {
     expect(fit[3], closeTo(0.5, 1e-9));
   });
 
+  test('squareFit ignores a spike to the high level at the end', () {
+    final y = square(3, -3, 0.5);
+    y.last = 3;
+    final fit = AnalyticsClass().squareFit(x, y);
+    expect(fit[1], closeTo(1000, 1e-9));
+    expect(fit[3], closeTo(0.5, 1e-9));
+  });
+
   test('squareFit keeps an edge after the first sample', () {
     final t = x.sublist(0, 512);
     final y = t.map((t) => (t + 299) % 300 < 150 ? 3.0 : -3.0).toList();
