@@ -63,8 +63,8 @@ dependencies:
   archive: ^4.6.0
   http: ^1.6.0
   gx_gauge: ^1.1.0
+  cupertino_ui: 1.1.8
   material_ui: 1.13.0
-  cupertino_ui: 1.1.7
 dev_dependencies:
   flutter_launcher_icons: ^0.14.1
   flutter_test:
