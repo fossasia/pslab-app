@@ -280,13 +280,18 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
       return;
     }
 
-    final newPath = await _dataService.renameFile(file.path, newName);
+    final renameResult =
+        await _dataService.renameFileWithResult(file.path, newName);
     if (!mounted) return;
-    if (newPath == null) {
+    if (!renameResult.isSuccess) {
+      final errorMessage =
+          renameResult.failure == RenameFileFailure.alreadyExists
+              ? appLocalizations.fileNameExists
+              : appLocalizations.renameError;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            appLocalizations.fileNameExists,
+            errorMessage,
             style: TextStyle(color: snackBarContentColor),
           ),
           backgroundColor: snackBarBackgroundColor,
