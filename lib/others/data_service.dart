@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
 import 'package:csv/csv.dart' as csv;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:file_picker/file_picker.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:path_provider/path_provider.dart';
@@ -213,10 +214,12 @@ class DataService {
   }
 
   Future<(List<List<dynamic>>, String, String)?> pickAndReadFile(
-      List<String> allowedInstruments) async {
+    List<String> allowedInstruments,
+  ) async {
     try {
       logger.i(
-          'Opening file picker. Allowed instruments count: ${allowedInstruments.length}');
+        'Opening file picker. Allowed instruments count: ${allowedInstruments.length}',
+      );
       final result = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['csv', 'txt', 'json'],
@@ -227,54 +230,117 @@ class DataService {
         final fileName = result.name;
         logger.i('File selected: ${file.path}');
 
-        final data = await readDataFromFile(file);
-
-        if (data.length < 2) {
-          logger.w('Validation Failed: Imported file has insufficient rows.');
-          return (<List<dynamic>>[], '', fileName);
-        }
-
-        String detectedInstrument = '';
-        if (data[0].isNotEmpty) {
-          detectedInstrument = data[0][0].toString().toLowerCase().trim();
-        }
-
-        String? matchedInstrument =
-            allowedInstruments.cast<String?>().firstWhere(
-                  (inst) => inst!.toLowerCase() == detectedInstrument,
-                  orElse: () => null,
-                );
-
-        if (matchedInstrument == null && data.length > 1) {
-          final fileHeaders =
-              data[1].map((e) => e.toString().toLowerCase().trim()).toList();
-          for (String allowedInst in allowedInstruments) {
-            if (_verifyInstrumentHeaders(allowedInst, fileHeaders)) {
-              matchedInstrument = allowedInst;
-              logger.i(
-                  'Matched instrument "$matchedInstrument" via header fallback.');
-              break;
-            }
-          }
-        }
-
-        if (matchedInstrument == null) {
-          logger.w(
-              'Validation Failed: "$detectedInstrument" is not allowed here.');
-          return (<List<dynamic>>[], detectedInstrument, fileName);
-        }
-
-        if (!_isValidFormat(data, matchedInstrument)) {
-          logger.w('File format validation failed for $matchedInstrument.');
-          return (<List<dynamic>>[], matchedInstrument, fileName);
-        }
-
-        return (data, matchedInstrument, fileName);
+        final (data, instrument) = await readImportedLog(
+          file,
+          allowedInstruments,
+        );
+        return (data, instrument, fileName);
       }
     } catch (e) {
       logger.e('${appLocalizations.csvPickingError}: $e');
     }
     return null;
+  }
+
+  Future<(List<List<dynamic>>, String)> readImportedLog(
+    File file,
+    List<String> allowedInstruments,
+  ) async {
+    final data = await readDataFromFile(file);
+
+    if (data.length < 2) {
+      logger.w('Validation Failed: Imported file has insufficient rows.');
+      return (<List<dynamic>>[], '');
+    }
+
+    const pythonTimelineHeaders = [
+      'timestep',
+      'servo1',
+      'servo2',
+      'servo3',
+      'servo4',
+    ];
+    if (file.path.toLowerCase().endsWith('.csv') &&
+        listEquals(
+          data.first
+              .map((header) => header.toString().trim().toLowerCase())
+              .toList(),
+          pythonTimelineHeaders,
+        )) {
+      final instrument = appLocalizations.roboticArmTitle.toLowerCase();
+      final timeline = data.skip(1);
+      if (!allowedInstruments.any((name) => name.toLowerCase() == instrument) ||
+          timeline.length > 120) {
+        return (<List<dynamic>>[], instrument);
+      }
+
+      // Python exports one header row and no per-step wall-clock timestamps.
+      final rows = <List<dynamic>>[
+        ['Timestamp', 'Servo1', 'Servo2', 'Servo3', 'Servo4', 'DateTime'],
+      ];
+      for (final row in timeline) {
+        if (row.length != pythonTimelineHeaders.length ||
+            int.tryParse(row.first.toString()) != rows.length - 1) {
+          return (<List<dynamic>>[], instrument);
+        }
+        final values = <double?>[];
+        for (final cell in row.skip(1)) {
+          if (cell == null || cell == 'null' || cell == '') {
+            values.add(null);
+          } else {
+            final angle = double.tryParse(cell.toString());
+            if (angle == null || !angle.isFinite || angle < 0 || angle > 360) {
+              return (<List<dynamic>>[], instrument);
+            }
+            values.add(angle);
+          }
+        }
+        rows.add(
+            [rows.length - 1, ...values.map((value) => value ?? 'null'), '']);
+      }
+      writeMetaData(
+        instrument,
+        rows,
+        recordingDuration: Duration(seconds: rows.length - 1),
+      );
+      return (rows, instrument);
+    }
+
+    String detectedInstrument = '';
+    if (data[0].isNotEmpty) {
+      detectedInstrument = data[0][0].toString().toLowerCase().trim();
+    }
+
+    String? matchedInstrument = allowedInstruments.cast<String?>().firstWhere(
+          (inst) => inst!.toLowerCase() == detectedInstrument,
+          orElse: () => null,
+        );
+
+    if (matchedInstrument == null && data.length > 1) {
+      final fileHeaders =
+          data[1].map((e) => e.toString().toLowerCase().trim()).toList();
+      for (String allowedInst in allowedInstruments) {
+        if (_verifyInstrumentHeaders(allowedInst, fileHeaders)) {
+          matchedInstrument = allowedInst;
+          logger.i(
+            'Matched instrument "$matchedInstrument" via header fallback.',
+          );
+          break;
+        }
+      }
+    }
+
+    if (matchedInstrument == null) {
+      logger.w('Validation Failed: "$detectedInstrument" is not allowed here.');
+      return (<List<dynamic>>[], detectedInstrument);
+    }
+
+    if (!_isValidFormat(data, matchedInstrument)) {
+      logger.w('File format validation failed for $matchedInstrument.');
+      return (<List<dynamic>>[], matchedInstrument);
+    }
+
+    return (data, matchedInstrument);
   }
 
   bool _isValidFormat(List<List<dynamic>> data, String detectedInstrument) {

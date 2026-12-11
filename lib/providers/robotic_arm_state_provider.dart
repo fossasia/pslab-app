@@ -10,12 +10,15 @@ import 'package:pslab/providers/locator.dart';
 import 'package:pslab/others/science_lab_common.dart';
 import 'package:vibration/vibration.dart';
 
+typedef _PlaybackStep = ({List<double?> angles, int angleLimit, int frequency});
+
 class RoboticArmStateProvider extends ChangeNotifier {
   AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
 
   final List<double> servoValues = [0, 0, 0, 0];
   List<List<double?>> timelineDegrees = [];
-  List<List<double?>> pwmData = [];
+  final List<_PlaybackStep> _playbackSteps = [];
+  List<_PlaybackStep> _summarySteps = [];
   int timelinePosition = 0;
   bool isPlaying = false;
   bool _showControlBox = false;
@@ -60,6 +63,7 @@ class RoboticArmStateProvider extends ChangeNotifier {
     if (_selectedDuration != value) {
       _selectedDuration = value;
       timelinePosition = 0;
+      _playbackSteps.clear();
       _initTimelineDegrees();
       notifyListeners();
     }
@@ -148,6 +152,9 @@ class RoboticArmStateProvider extends ChangeNotifier {
     });
   }
 
+  double? _playableAngle(double? angle, int limit) =>
+      angle != null && angle >= 0 && angle <= limit ? angle : null;
+
   void togglePlayPause({required double scrollAmountPerTick}) {
     if (isPlaying) {
       _timelineTimer?.cancel();
@@ -172,18 +179,28 @@ class RoboticArmStateProvider extends ChangeNotifier {
           curve: Curves.easeInOut,
         );
 
-        final angles = timelineDegrees[timelinePosition];
-        if (scienceLab.isConnected()) {
+        final limit = maxAngle;
+        final angles = [
+          for (final angle in timelineDegrees[timelinePosition])
+            _playableAngle(angle, limit),
+        ];
+        final frequency =
+            selectedFrequency == appLocalizations.frequency50Hz ? 50 : 100;
+        _playbackSteps.add(
+          (angles: angles, angleLimit: limit, frequency: frequency),
+        );
+        timelinePosition++;
+        notifyListeners();
+
+        if (scienceLab.isConnected() && angles.any((angle) => angle != null)) {
           try {
             await scienceLab.servo4(
               angles[0],
               angles[1],
               angles[2],
               angles[3],
-              maxAngle: maxAngle,
-              frequency: selectedFrequency == appLocalizations.frequency50Hz
-                  ? 50
-                  : 100,
+              maxAngle: limit,
+              frequency: frequency,
             );
           } catch (e) {
             logger.e('Servo command failed: $e');
@@ -193,9 +210,6 @@ class RoboticArmStateProvider extends ChangeNotifier {
         if (feedbackEnabled && (await Vibration.hasVibrator())) {
           Vibration.vibrate(duration: 50);
         }
-
-        timelinePosition++;
-        notifyListeners();
       });
 
       isPlaying = true;
@@ -243,6 +257,9 @@ class RoboticArmStateProvider extends ChangeNotifier {
     if (data.length <= 2) return;
 
     final dataRows = data.skip(2).toList();
+    if (dataRows.length > totalTimelineItems && dataRows.length <= 120) {
+      setSelectedDuration(appLocalizations.duration2Min);
+    }
 
     for (int i = 0; i < totalTimelineItems; i++) {
       if (i < dataRows.length && dataRows[i].length >= 5) {
@@ -264,9 +281,10 @@ class RoboticArmStateProvider extends ChangeNotifier {
 
   void stopScrolling({bool resetPosition = true}) {
     _timelineTimer?.cancel();
+    _summarySteps = _playbackSteps.toList();
+    _playbackSteps.clear();
     isPlaying = false;
     notifyListeners();
-    pwmData = timelineDegrees.take(timelinePosition).toList();
     if (resetPosition) {
       timelineScrollController.animateTo(
         0,
@@ -280,16 +298,8 @@ class RoboticArmStateProvider extends ChangeNotifier {
     timelinePosition = 0;
   }
 
-  Map<String, dynamic> generateSummary(
-    int servoIndex,
-    int maxAngle,
-  ) {
+  Map<String, dynamic> generateSummary(int servoIndex) {
     const int base = 750;
-    int frequency =
-        selectedFrequency == appLocalizations.frequency50Hz ? 50 : 100;
-    int range = maxAngle == 360 ? 3800 : 1900;
-    int period = 1000000 ~/ frequency;
-    double periodMs = period / 1000;
 
     List<FlSpot> spots = [];
     List<double> dutyCycles = [];
@@ -298,8 +308,10 @@ class RoboticArmStateProvider extends ChangeNotifier {
 
     double time = 0;
 
-    for (final entry in pwmData) {
-      final angle = entry[servoIndex];
+    for (final step in _summarySteps) {
+      final period = 1000000 ~/ step.frequency;
+      final periodMs = period / 1000;
+      final angle = step.angles[servoIndex];
 
       if (angle == null) {
         time += periodMs;
@@ -308,7 +320,8 @@ class RoboticArmStateProvider extends ChangeNotifier {
 
       angleList.add(angle);
 
-      final pulseHigh = base + ((angle * range) ~/ maxAngle);
+      final range = step.angleLimit == 360 ? 3800 : 1900;
+      final pulseHigh = base + ((angle * range) ~/ step.angleLimit);
       final highMs = pulseHigh / 1000;
 
       final duty = (pulseHigh / period) * 100;
