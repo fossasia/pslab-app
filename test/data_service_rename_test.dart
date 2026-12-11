@@ -299,6 +299,152 @@ void main() {
         FileSystemEntityType.link);
   });
 
+  test('preserves extension on supported dotfiles (.csv, .CSV, .txt, .json)',
+      () async {
+    const supportedDotfiles = ['.csv', '.CSV', '.txt', '.json'];
+    for (var i = 0; i < supportedDotfiles.length; i++) {
+      final ext = supportedDotfiles[i];
+      final dotFile = File(joinPath(tempDir.path, ext));
+      await dotFile.writeAsString('data-$ext');
+
+      final baseName = 'renamed_$i';
+      final result = await service.renameFile(dotFile.path, baseName);
+      final expectedPath = joinPath(tempDir.path, '$baseName$ext');
+
+      expect(result, expectedPath);
+      expect(await File(expectedPath).exists(), isTrue);
+      expect(await File(expectedPath).readAsString(), 'data-$ext');
+      expect(await dotFile.exists(), isFalse);
+    }
+  });
+
+  test('preserves literal backslashes in filenames on POSIX systems', () async {
+    if (Platform.isWindows) {
+      markTestSkipped(
+          'Backslash is a path separator on Windows, not a literal filename character.');
+      return;
+    }
+
+    final source = File(joinPath(tempDir.path, r'a\b.csv'));
+    await source.writeAsString('posix-backslash');
+
+    final result = await service.renameFile(source.path, 'b');
+    final expectedPath = joinPath(tempDir.path, 'b.csv');
+
+    expect(result, expectedPath);
+    expect(await source.exists(), isFalse);
+    expect(await File(expectedPath).exists(), isTrue);
+    expect(await File(expectedPath).readAsString(), 'posix-backslash');
+  });
+
+  test(
+      'serializes concurrent in-process renames to avoid overwriting destination',
+      () async {
+    final first = File(joinPath(tempDir.path, 'first.csv'));
+    final second = File(joinPath(tempDir.path, 'second.csv'));
+    await first.writeAsString('first-content');
+    await second.writeAsString('second-content');
+
+    final results = await Future.wait([
+      service.renameFileWithResult(first.path, 'target'),
+      service.renameFileWithResult(second.path, 'target'),
+    ]);
+
+    final successes = results.where((r) => r.isSuccess).toList();
+    final failures = results.where((r) => !r.isSuccess).toList();
+
+    expect(successes, hasLength(1));
+    expect(failures, hasLength(1));
+    expect(failures.single.failure, RenameFileFailure.alreadyExists);
+
+    final target = File(joinPath(tempDir.path, 'target.csv'));
+    expect(await target.exists(), isTrue);
+    expect(await target.readAsString(), 'first-content');
+    expect(await first.exists(), isFalse);
+    expect(await second.exists(), isTrue);
+    expect(await second.readAsString(), 'second-content');
+  });
+
+  test('renameFileWithResult distinguishes failure reasons', () async {
+    final missingPath = joinPath(tempDir.path, 'missing.csv');
+    final missingResult =
+        await service.renameFileWithResult(missingPath, 'new');
+    expect(missingResult.isSuccess, isFalse);
+    expect(missingResult.failure, RenameFileFailure.sourceNotFound);
+
+    final source = File(joinPath(tempDir.path, 'source.csv'));
+    final existing = File(joinPath(tempDir.path, 'existing.csv'));
+    await source.writeAsString('src');
+    await existing.writeAsString('dst');
+
+    final invalidResult =
+        await service.renameFileWithResult(source.path, '   ');
+    expect(invalidResult.isSuccess, isFalse);
+    expect(invalidResult.failure, RenameFileFailure.invalidName);
+
+    final collisionResult =
+        await service.renameFileWithResult(source.path, 'existing');
+    expect(collisionResult.isSuccess, isFalse);
+    expect(collisionResult.failure, RenameFileFailure.alreadyExists);
+
+    if (Platform.isWindows) {
+      final osErrorResult =
+          await service.renameFileWithResult(source.path, 'bad:name');
+      expect(osErrorResult.isSuccess, isFalse);
+      expect(osErrorResult.failure, RenameFileFailure.osError);
+    }
+  });
+
+  test(
+      'renameFileWithResult reports inspectionFailed instead of alreadyExists when directory listing fails',
+      () async {
+    if (Platform.isWindows) {
+      markTestSkipped(
+          'POSIX chmod directory permissions are not applicable on Windows.');
+      return;
+    }
+
+    final uidResult = Process.runSync('id', ['-u']);
+    if (uidResult.exitCode == 0 && uidResult.stdout.toString().trim() == '0') {
+      markTestSkipped('Root bypasses chmod directory read restrictions.');
+      return;
+    }
+
+    final source = File(joinPath(tempDir.path, 'sample.csv'));
+    await source.writeAsString('original');
+    final upperLinkPath = joinPath(tempDir.path, 'Sample.csv');
+
+    if (!await createHardLink(upperLinkPath, source.path)) {
+      markTestSkipped('Filesystem does not support hard links.');
+      return;
+    }
+
+    final entries = tempDir
+        .listSync(followLinks: false)
+        .map((e) => e.path.split(Platform.pathSeparator).last)
+        .toList();
+    if (entries.length < 2) {
+      markTestSkipped(
+          'Filesystem is case-insensitive and does not allow case-differing hard links.');
+      return;
+    }
+
+    final chmodRes = Process.runSync('chmod', ['0111', tempDir.path]);
+    if (chmodRes.exitCode != 0) {
+      markTestSkipped('Unable to set chmod 0111 on temporary directory.');
+      return;
+    }
+
+    try {
+      final result = await service.renameFileWithResult(source.path, 'Sample');
+      expect(result.isSuccess, isFalse);
+      expect(result.failure, RenameFileFailure.inspectionFailed);
+      expect(await source.exists(), isTrue);
+    } finally {
+      Process.runSync('chmod', ['0755', tempDir.path]);
+    }
+  });
+
   test('rejects empty, whitespace, separator-only, and invalid filenames',
       () async {
     final original = File(joinPath(tempDir.path, 'valid.csv'));
