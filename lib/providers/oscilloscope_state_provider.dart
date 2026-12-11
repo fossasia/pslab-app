@@ -702,23 +702,33 @@ class OscilloscopeStateProvider extends ChangeNotifier {
             List<double> xFit = xData.sublist(startIndex);
             List<double> yFit = yData.sublist(startIndex);
 
-            if (xFit.isNotEmpty) {
+            List<double> sqFit =
+                xFit.isEmpty ? [] : _analyticsClass.squareFit(xFit, yFit);
+            if (sqFit.isNotEmpty) {
               if (curveFitEntries.isEmpty) curveFitEntries.add([]);
-              List<double> sqFit = _analyticsClass.squareFit(xFit, yFit);
               double amp = sqFit[0];
               double freq = sqFit[1] / 1e6;
               double phase = sqFit[2];
               double dc = sqFit[3];
               double offset = sqFit[4];
               double maxX = xFit.last - xFit.first;
+              // Place the curve like the waveform itself.
+              double timeShift = (!isLabrador &&
+                      isTriggerSelected &&
+                      masterTriggerTime != null)
+                  ? masterTriggerTime
+                  : xData[startIndex];
 
               for (int k = 0; k < 500; k++) {
                 double x = k * maxX / 500;
-                double t = 2 * pi * freq * (x - phase);
-                double y = (t % (2 * pi) < 2 * pi * dc)
-                    ? offset + amp
-                    : offset - 2 * amp;
-                curveFitEntries.last.add(FlSpot(x, y));
+                double cycle = (freq * (xFit.first + x - phase)) % 1;
+                double y = cycle < dc ? offset + amp : offset - amp;
+                curveFitEntries.last.add(
+                  FlSpot(
+                    xFit.first + x - timeShift + xOffsets[channels[i]]!,
+                    y + yOffsets[channels[i]]!,
+                  ),
+                );
               }
             }
           }
