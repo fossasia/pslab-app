@@ -3,6 +3,11 @@ import 'package:pslab/communication/science_lab.dart';
 import 'package:pslab/constants.dart';
 import 'package:pslab/others/logger_service.dart';
 
+class MLX90614InvalidTemperature extends StateError {
+  MLX90614InvalidTemperature(int register)
+      : super('MLX90614 reported an invalid temperature at register $register');
+}
+
 class MLX90614 {
   static const String tag = "MLX90614";
 
@@ -34,7 +39,7 @@ class MLX90614 {
     }
   }
 
-  Future<double?> _readTemp(int register) async {
+  Future<double> _readTemp(int register) async {
     try {
       List<int> vals = await i2c.readBulk(address, register, 3);
 
@@ -42,9 +47,16 @@ class MLX90614 {
         int lsb = vals[0];
         int msb = vals[1];
 
-        return ((((msb & 0x007F) << 8) + lsb) * 0.02) - 0.01 - 273.15;
+        // Bit 15 flags an invalid temperature in the sensor response.
+        if ((msb & 0x80) != 0) {
+          throw MLX90614InvalidTemperature(register);
+        }
+
+        return (((msb << 8) + lsb) * 0.02) - 0.01 - 273.15;
       }
-      return null;
+      throw MLX90614InvalidTemperature(register);
+    } on MLX90614InvalidTemperature {
+      rethrow;
     } catch (e) {
       logger.e("Error reading from MLX90614 register $register: $e");
       rethrow;
@@ -53,16 +65,18 @@ class MLX90614 {
 
   Future<Map<String, double>> getRawData() async {
     try {
-      double? objTemp = await _readTemp(objTempRegister);
-      double? ambTemp = await _readTemp(ambTempRegister);
+      final objTemp = await _readTemp(objTempRegister);
+      final ambTemp = await _readTemp(ambTempRegister);
 
-      objectTemperature = objTemp ?? objectTemperature;
-      ambientTemperature = ambTemp ?? ambientTemperature;
+      objectTemperature = objTemp;
+      ambientTemperature = ambTemp;
 
       return {
         'objectTemperature': objectTemperature,
         'ambientTemperature': ambientTemperature,
       };
+    } on MLX90614InvalidTemperature {
+      rethrow;
     } catch (e) {
       logger.e("Error getting raw data: $e");
       rethrow;

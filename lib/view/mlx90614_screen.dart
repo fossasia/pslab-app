@@ -213,12 +213,16 @@ class _MLX90614ScreenState extends State<MLX90614Screen> {
                     children: [
                       _buildDataCard(
                         appLocalizations.objectTemperature,
-                        provider.objectTemperature.toStringAsFixed(2),
+                        provider.hasCurrentSample
+                            ? provider.objectTemperature.toStringAsFixed(2)
+                            : '—',
                       ),
                       const SizedBox(height: 16),
                       _buildDataCard(
                         appLocalizations.ambientTemperature,
-                        provider.ambientTemperature.toStringAsFixed(2),
+                        provider.hasCurrentSample
+                            ? provider.ambientTemperature.toStringAsFixed(2)
+                            : '—',
                       ),
                     ],
                   ),
