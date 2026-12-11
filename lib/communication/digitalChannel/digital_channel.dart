@@ -62,21 +62,21 @@ class DigitalChannel {
     dLength = timestamps.length;
     double factor = 64;
     List<double> diff = [];
-    for (int i = 0; i < this.timestamps.length - 1; i++) {
+    for (int i = 0; i < dLength - 1; i++) {
       diff.add(this.timestamps[i + 1] - this.timestamps[i]);
     }
     for (int i = 0; i < diff.length; i++) {
       if (diff[i] < 0) {
-        for (int j = i + 1; j < this.timestamps.length; j++) {
+        for (int j = i + 1; j < dLength; j++) {
           this.timestamps[j] += ((1 << 16) - 1);
         }
       }
     }
-    for (int i = 0; i < this.timestamps.length; i++) {
+    for (int i = 0; i < dLength; i++) {
       this.timestamps[i] = (this.timestamps[i]) / factor;
     }
     if (dLength > 0) {
-      maxT = this.timestamps[this.timestamps.length - 1];
+      maxT = this.timestamps[dLength - 1];
     } else {
       maxT = 0;
     }
