@@ -19,7 +19,7 @@ dependencies:
   flutter_svg: ^2.5.1
   google_fonts: ^9.0.0
   fl_chart: ^1.3.2
-  provider: ^6.1.5
+  provider: ^6.1.6
   get_it: ^9.3.0
   record: ^7.1.2
   record_platform_interface: ^2.1.0
