@@ -410,41 +410,6 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
     setDataSet();
   }
 
-  void singleChannelFourthRisingEdge(List<double> xData) {
-    tempInput = [];
-    double xaxis = xData[0];
-    tempInput
-        .add(FlSpot(xaxis.toDouble(), (0 + 2 * currentChannel).toDouble()));
-    tempInput
-        .add(FlSpot(xaxis.toDouble(), (1 + 2 * currentChannel).toDouble()));
-    tempInput
-        .add(FlSpot(xaxis.toDouble(), (0 + 2 * currentChannel).toDouble()));
-    double check = xaxis;
-    int count = 0;
-
-    if (xData.length > 1) {
-      for (int i = 1; i < xData.length; i++) {
-        xaxis = xData[i];
-        if (xaxis != check) {
-          if (count == 3) {
-            tempInput.add(
-                FlSpot(xaxis.toDouble(), (0 + 2 * currentChannel).toDouble()));
-            tempInput.add(
-                FlSpot(xaxis.toDouble(), (1 + 2 * currentChannel).toDouble()));
-            tempInput.add(
-                FlSpot(xaxis.toDouble(), (0 + 2 * currentChannel).toDouble()));
-            count = 0;
-          } else {
-            count++;
-          }
-          check = xaxis;
-        }
-      }
-    }
-
-    setDataSet();
-  }
-
   void singleChannelRisingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
     final channelOffset = 2 * currentChannel;
@@ -466,13 +431,17 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   void singleChannelFallingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
 
-    for (int i = 4; i < xData.length; i += 6) {
-      tempInput.add(FlSpot(
-          xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
-      tempInput.add(FlSpot(xData[i + 1].toDouble(),
-          (yData[i + 1] + 2 * currentChannel).toDouble()));
-      tempInput.add(FlSpot(xData[i + 2].toDouble(),
-          (yData[i + 2] + 2 * currentChannel).toDouble()));
+    final channelOffset = 2 * currentChannel;
+
+    for (int i = 1; i < xData.length; i++) {
+      if (yData[i] >= yData[i - 1]) continue;
+
+      final time = xData[i];
+      final high = yData[i - 1] + channelOffset;
+      final low = yData[i] + channelOffset;
+      tempInput.add(FlSpot(time, high));
+      tempInput.add(FlSpot(time, low));
+      tempInput.add(FlSpot(time, high));
     }
 
     setDataSet();
@@ -497,7 +466,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
         singleChannelEveryEdge(xData, yData);
         break;
       case "EVERY FALLING EDGE":
-        singleChannelFourthRisingEdge(xData);
+        singleChannelFallingEdges(xData, yData);
         break;
       case "EVERY RISING EDGE":
         singleChannelRisingEdges(xData, yData);
