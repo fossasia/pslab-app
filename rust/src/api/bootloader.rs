@@ -123,7 +123,9 @@ fn get_local_checksum(data: &[u8]) -> u16 {
     (chksum & 0xFFFF) as u16
 }
 
-/// Validates that the program address range is non-empty and returns its length in PC units.
+const MAX_PROGRAM_RANGE_PC: u32 = 0x0020_0000;
+
+/// Validates that the program address range is non-empty and within safe allocation bounds.
 fn validate_program_range(program_start: u32, program_end: u32) -> Result<u32> {
     if program_end <= program_start {
         return Err(anyhow!(
@@ -132,7 +134,15 @@ fn validate_program_range(program_start: u32, program_end: u32) -> Result<u32> {
             program_end
         ));
     }
-    Ok(program_end - program_start)
+    let range = program_end - program_start;
+    if range > MAX_PROGRAM_RANGE_PC {
+        return Err(anyhow!(
+            "Program address range too large: 0x{:08X} PC units (max 0x{:08X})",
+            range,
+            MAX_PROGRAM_RANGE_PC
+        ));
+    }
+    Ok(range)
 }
 
 /// Validates chunking geometry and returns the aligned maximum payload size in bytes.
@@ -145,6 +155,12 @@ fn validate_chunk_geometry(
     validate_program_range(program_start, program_end)?;
     if write_size == 0 {
         return Err(anyhow!("Invalid bootloader write size: must be greater than 0"));
+    }
+    if write_size % 2 != 0 {
+        return Err(anyhow!(
+            "Invalid bootloader write size ({}): must be an even nonzero byte count",
+            write_size
+        ));
     }
     if max_packet <= 11 {
         return Err(anyhow!(
@@ -171,6 +187,13 @@ fn validate_erase_pages(program_start: u32, program_end: u32, erase_size: u16) -
     let range = validate_program_range(program_start, program_end)?;
     if erase_size == 0 {
         return Err(anyhow!("Invalid bootloader erase size: must be greater than 0"));
+    }
+    if range % (erase_size as u32) != 0 {
+        return Err(anyhow!(
+            "Invalid bootloader erase geometry: program range (0x{:X}) is not a multiple of erase size ({})",
+            range,
+            erase_size
+        ));
     }
 
     let pages = range / (erase_size as u32);
@@ -215,17 +238,15 @@ fn prepare_flash_chunks(hex_str: &str, program_start: u32, program_end: u32, max
                 ext_lin_addr = 0;
             }
             ihex::Record::Data { offset, value } => {
-                let Some(base_hex_addr) = ext_lin_addr
+                let base_hex_addr = ext_lin_addr
                     .checked_add(ext_seg_addr)
                     .and_then(|v| v.checked_add(offset as u32))
-                else {
-                    continue;
-                };
+                    .ok_or_else(|| anyhow!("HEX record base address overflow"))?;
 
                 for (i, &byte) in value.iter().enumerate() {
-                    let Some(hex_addr) = base_hex_addr.checked_add(i as u32) else {
-                        continue;
-                    };
+                    let hex_addr = base_hex_addr
+                        .checked_add(i as u32)
+                        .ok_or_else(|| anyhow!("HEX record byte address overflow"))?;
                     let pc_addr = hex_addr / 2;
 
                     if pc_addr >= program_start && pc_addr < program_end {
@@ -392,13 +413,20 @@ mod tests {
 
     const SAMPLE_HEX: &str = ":0400000001020304F2\n:00000001FF\n";
     const MULTI_CHUNK_HEX: &str = ":080000000102030405060708D4\n:00000001FF\n";
+    const OVERFLOW_HEX: &str =
+        ":0400000001020304F2\n:02000004FFFFFC\n:02FFFF000102FB\n:00000001FF\n";
 
     #[test]
-    fn prepare_flash_chunks_rejects_zero_write_size() {
+    fn prepare_flash_chunks_rejects_invalid_write_size() {
         let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, 0x0100, 64, 0)
             .err()
             .expect("zero write_size must error");
         assert!(err.to_string().contains("write size"));
+
+        let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, 0x0100, 64, 3)
+            .err()
+            .expect("odd write_size must error");
+        assert!(err.to_string().contains("even"));
     }
 
     #[test]
@@ -420,12 +448,27 @@ mod tests {
     fn prepare_flash_chunks_rejects_invalid_program_range() {
         assert!(prepare_flash_chunks(SAMPLE_HEX, 0x0100, 0x0100, 64, 4).is_err());
         assert!(prepare_flash_chunks(SAMPLE_HEX, 0x0200, 0x0100, 64, 4).is_err());
+
+        let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, MAX_PROGRAM_RANGE_PC + 1, 64, 4)
+            .err()
+            .expect("oversized range must error");
+        assert!(err.to_string().contains("too large"));
+    }
+
+    #[test]
+    fn prepare_flash_chunks_rejects_hex_address_overflow() {
+        let err = prepare_flash_chunks(OVERFLOW_HEX, 0x0000, 0x0100, 64, 4)
+            .err()
+            .expect("overflowing HEX address must error");
+        assert!(err.to_string().contains("overflow"));
     }
 
     #[test]
     fn validate_erase_pages_checks_bounds() {
         assert!(validate_erase_pages(0x0000, 0x0100, 0).is_err());
         assert!(validate_erase_pages(0x0200, 0x0100, 16).is_err());
+        assert!(validate_erase_pages(0x0000, 0x0101, 16).is_err());
+        assert!(validate_erase_pages(0x0000, MAX_PROGRAM_RANGE_PC + 1, 16).is_err());
         assert_eq!(validate_erase_pages(0x0000, 0x0100, 16).unwrap(), 16);
     }
 
