@@ -124,6 +124,7 @@ fn get_local_checksum(data: &[u8]) -> u16 {
 }
 
 const MAX_PROGRAM_RANGE_PC: u32 = 0x0020_0000;
+const MAX_FLASH_BUFFER_BYTES: u32 = MAX_PROGRAM_RANGE_PC * 2;
 
 /// Validates that the program address range is non-empty and within safe allocation bounds.
 fn validate_program_range(program_start: u32, program_end: u32) -> Result<u32> {
@@ -214,6 +215,14 @@ fn prepare_flash_chunks(hex_str: &str, program_start: u32, program_end: u32, max
         mem_size_bytes = mem_size_bytes
             .checked_add((write_size as u32) - rem)
             .ok_or_else(|| anyhow!("Aligned memory size overflow"))?;
+    }
+
+    if mem_size_bytes > MAX_FLASH_BUFFER_BYTES {
+        return Err(anyhow!(
+            "Aligned flash buffer size too large: {} bytes (max {})",
+            mem_size_bytes,
+            MAX_FLASH_BUFFER_BYTES
+        ));
     }
 
     let mut flash_mem = vec![0xFFu8; mem_size_bytes as usize];
@@ -452,6 +461,11 @@ mod tests {
         let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, MAX_PROGRAM_RANGE_PC + 1, 64, 4)
             .err()
             .expect("oversized range must error");
+        assert!(err.to_string().contains("too large"));
+
+        let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, MAX_PROGRAM_RANGE_PC, 64, 6)
+            .err()
+            .expect("aligned buffer exceeding MAX_FLASH_BUFFER_BYTES must error");
         assert!(err.to_string().contains("too large"));
     }
 
