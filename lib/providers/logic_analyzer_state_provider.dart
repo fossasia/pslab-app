@@ -463,7 +463,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   void singleChannelFallingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
 
-    for (int i = 4; i < xData.length; i += 6) {
+    for (int i = 1; i + 2 < xData.length && i + 2 < yData.length; i += 3) {
       tempInput.add(FlSpot(
           xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
       tempInput.add(FlSpot(xData[i + 1].toDouble(),
@@ -548,7 +548,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
           singleChannelEveryEdge(xAxis, yAxis);
           break;
         case "EVERY FALLING EDGE":
-          singleChannelFourthRisingEdge(xAxis);
+          singleChannelFallingEdges(xAxis, yAxis);
           break;
         case "EVERY RISING EDGE":
           singleChannelRisingEdges(xAxis, yAxis);
@@ -641,7 +641,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
             singleChannelEveryEdge(xaxis[i], yaxis[i]);
             break;
           case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
+            singleChannelFallingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY RISING EDGE":
             singleChannelRisingEdges(xaxis[i], yaxis[i]);
@@ -750,7 +750,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
             singleChannelEveryEdge(xaxis[i], yaxis[i]);
             break;
           case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
+            singleChannelFallingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY RISING EDGE":
             singleChannelRisingEdges(xaxis[i], yaxis[i]);
@@ -869,7 +869,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
             singleChannelEveryEdge(xaxis[i], yaxis[i]);
             break;
           case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
+            singleChannelFallingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY RISING EDGE":
             singleChannelRisingEdges(xaxis[i], yaxis[i]);
