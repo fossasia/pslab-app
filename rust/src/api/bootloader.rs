@@ -123,12 +123,75 @@ fn get_local_checksum(data: &[u8]) -> u16 {
     (chksum & 0xFFFF) as u16
 }
 
+/// Validates that the program address range is non-empty and returns its length in PC units.
+fn validate_program_range(program_start: u32, program_end: u32) -> Result<u32> {
+    if program_end <= program_start {
+        return Err(anyhow!(
+            "Invalid program address range: start 0x{:08X}, end 0x{:08X}",
+            program_start,
+            program_end
+        ));
+    }
+    Ok(program_end - program_start)
+}
+
+/// Validates chunking geometry and returns the aligned maximum payload size in bytes.
+fn validate_chunk_geometry(
+    program_start: u32,
+    program_end: u32,
+    max_packet: u16,
+    write_size: u16,
+) -> Result<u32> {
+    validate_program_range(program_start, program_end)?;
+    if write_size == 0 {
+        return Err(anyhow!("Invalid bootloader write size: must be greater than 0"));
+    }
+    if max_packet <= 11 {
+        return Err(anyhow!(
+            "Invalid bootloader max packet length ({}): must be greater than 11",
+            max_packet
+        ));
+    }
+
+    let max_payload_bytes =
+        ((max_packet as u32 - 11) / (write_size as u32)) * (write_size as u32);
+    if max_payload_bytes == 0 {
+        return Err(anyhow!(
+            "Invalid bootloader packet geometry: max packet length ({}) cannot fit a write block ({})",
+            max_packet,
+            write_size
+        ));
+    }
+
+    Ok(max_payload_bytes)
+}
+
+/// Validates erase geometry and returns the number of pages to erase.
+fn validate_erase_pages(program_start: u32, program_end: u32, erase_size: u16) -> Result<u16> {
+    let range = validate_program_range(program_start, program_end)?;
+    if erase_size == 0 {
+        return Err(anyhow!("Invalid bootloader erase size: must be greater than 0"));
+    }
+
+    let pages = range / (erase_size as u32);
+    u16::try_from(pages).map_err(|_| anyhow!("Erase page count exceeds u16::MAX: {}", pages))
+}
+
 fn prepare_flash_chunks(hex_str: &str, program_start: u32, program_end: u32, max_packet: u16, write_size: u16) -> Result<Vec<Segment>> {
+    let max_payload_bytes =
+        validate_chunk_geometry(program_start, program_end, max_packet, write_size)?;
+
     let num_pc_addresses = program_end - program_start;
-    let mut mem_size_bytes = num_pc_addresses * 2;
+    let mut mem_size_bytes = num_pc_addresses
+        .checked_mul(2)
+        .ok_or_else(|| anyhow!("Program memory size overflow"))?;
 
     let rem = mem_size_bytes % (write_size as u32);
-    if rem != 0 { mem_size_bytes += (write_size as u32) - rem; }
+    if rem != 0 {
+        mem_size_bytes = mem_size_bytes
+            .checked_add((write_size as u32) - rem)
+            .ok_or_else(|| anyhow!("Aligned memory size overflow"))?;
+    }
 
     let mut flash_mem = vec![0xFFu8; mem_size_bytes as usize];
     let mut has_data = vec![false; mem_size_bytes as usize];
@@ -152,10 +215,17 @@ fn prepare_flash_chunks(hex_str: &str, program_start: u32, program_end: u32, max
                 ext_lin_addr = 0;
             }
             ihex::Record::Data { offset, value } => {
-                let base_hex_addr = ext_lin_addr + ext_seg_addr + (offset as u32);
+                let Some(base_hex_addr) = ext_lin_addr
+                    .checked_add(ext_seg_addr)
+                    .and_then(|v| v.checked_add(offset as u32))
+                else {
+                    continue;
+                };
 
                 for (i, &byte) in value.iter().enumerate() {
-                    let hex_addr = base_hex_addr + (i as u32);
+                    let Some(hex_addr) = base_hex_addr.checked_add(i as u32) else {
+                        continue;
+                    };
                     let pc_addr = hex_addr / 2;
 
                     if pc_addr >= program_start && pc_addr < program_end {
@@ -204,7 +274,6 @@ fn prepare_flash_chunks(hex_str: &str, program_start: u32, program_end: u32, max
         i += write_size as u32;
     }
 
-    let max_payload_bytes = ((max_packet as u32 - 11) / (write_size as u32)) * (write_size as u32);
     let mut chunks = Vec::new();
 
     for seg in segments {
@@ -270,8 +339,11 @@ fn flash_inner(hex_str: String, progress_sink: &StreamSink<FlashState>) -> Resul
     let mem_resp = exchange(0x0B, 0, 0, 0, &[], 2000)?;
     let mut cursor = Cursor::new(&mem_resp[12..]);
     let program_start = cursor.read_u32::<LittleEndian>()?;
-    let mut program_end = cursor.read_u32::<LittleEndian>()?;
-    program_end += 2;
+    let raw_program_end = cursor.read_u32::<LittleEndian>()?;
+    let program_end = raw_program_end.checked_add(2).ok_or_else(|| {
+        anyhow!("Invalid program end address overflow: 0x{:08X}", raw_program_end)
+    })?;
+    let pages_to_erase = validate_erase_pages(program_start, program_end, erase_size)?;
 
     let chunks = prepare_flash_chunks(&hex_str, program_start, program_end, max_packet_length, write_size)?;
     let total_bytes: usize = chunks.iter().map(|c| c.data.len()).sum();
@@ -281,9 +353,8 @@ fn flash_inner(hex_str: String, progress_sink: &StreamSink<FlashState>) -> Resul
     }
 
     let _ = progress_sink.add(FlashState::Erasing);
-    let pages_to_erase = (program_end - program_start) / (erase_size as u32);
 
-    if let Err(e) = exchange(0x03, pages_to_erase as u16, FLASH_UNLOCK_KEY, program_start, &[], 15000) {
+    if let Err(e) = exchange(0x03, pages_to_erase, FLASH_UNLOCK_KEY, program_start, &[], 15000) {
         return Err(anyhow!("Bulk erase failed: {}", e));
     }
 
@@ -313,4 +384,58 @@ fn flash_inner(hex_str: String, progress_sink: &StreamSink<FlashState>) -> Resul
 
     let _ = progress_sink.add(FlashState::Finished);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE_HEX: &str = ":0400000001020304F2\n:00000001FF\n";
+    const MULTI_CHUNK_HEX: &str = ":080000000102030405060708D4\n:00000001FF\n";
+
+    #[test]
+    fn prepare_flash_chunks_rejects_zero_write_size() {
+        let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, 0x0100, 64, 0)
+            .err()
+            .expect("zero write_size must error");
+        assert!(err.to_string().contains("write size"));
+    }
+
+    #[test]
+    fn prepare_flash_chunks_rejects_small_max_packet() {
+        for max_packet in [0u16, 10, 11] {
+            let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, 0x0100, max_packet, 4)
+                .err()
+                .expect("max_packet <= 11 must error");
+            assert!(err.to_string().contains("max packet length"));
+        }
+
+        let err = prepare_flash_chunks(SAMPLE_HEX, 0x0000, 0x0100, 12, 4)
+            .err()
+            .expect("max_packet - 11 < write_size must error instead of looping");
+        assert!(err.to_string().contains("cannot fit a write block"));
+    }
+
+    #[test]
+    fn prepare_flash_chunks_rejects_invalid_program_range() {
+        assert!(prepare_flash_chunks(SAMPLE_HEX, 0x0100, 0x0100, 64, 4).is_err());
+        assert!(prepare_flash_chunks(SAMPLE_HEX, 0x0200, 0x0100, 64, 4).is_err());
+    }
+
+    #[test]
+    fn validate_erase_pages_checks_bounds() {
+        assert!(validate_erase_pages(0x0000, 0x0100, 0).is_err());
+        assert!(validate_erase_pages(0x0200, 0x0100, 16).is_err());
+        assert_eq!(validate_erase_pages(0x0000, 0x0100, 16).unwrap(), 16);
+    }
+
+    #[test]
+    fn prepare_flash_chunks_splits_valid_hex_into_aligned_chunks() {
+        let chunks = prepare_flash_chunks(MULTI_CHUNK_HEX, 0x0000, 0x0010, 15, 4).unwrap();
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0].address, 0x0000);
+        assert_eq!(chunks[0].data, vec![0x01, 0x02, 0x03, 0x04]);
+        assert_eq!(chunks[1].address, 0x0002);
+        assert_eq!(chunks[1].data, vec![0x05, 0x06, 0x07, 0x08]);
+    }
 }
