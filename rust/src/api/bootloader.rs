@@ -423,7 +423,7 @@ mod tests {
     const SAMPLE_HEX: &str = ":0400000001020304F2\n:00000001FF\n";
     const MULTI_CHUNK_HEX: &str = ":080000000102030405060708D4\n:00000001FF\n";
     const OVERFLOW_HEX: &str =
-        ":0400000001020304F2\n:02000004FFFFFC\n:02FFFF000102FB\n:00000001FF\n";
+        ":0400000001020304F2\n:02000004FFFFFC\n:02FFFF000102FD\n:00000001FF\n";
 
     #[test]
     fn prepare_flash_chunks_rejects_invalid_write_size() {
