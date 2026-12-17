@@ -149,7 +149,7 @@ class _InstrumentsScreenState extends State<InstrumentsScreen> {
       _InstrumentData(appLocalizations.soundMeter,
           appLocalizations.soundMeterDesc, '/soundmeter'),
       _InstrumentData(
-          'OLED Display',
+          appLocalizations.oledDisplayTitle,
           'Draw shapes & render text on an external OLED display.',
           '/oledDisplay'),
     ];
