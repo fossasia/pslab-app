@@ -743,5 +743,6 @@
     "pin_dpl_name": "D+",
     "pin_dpl_desc": "Pin di test per USB Dati +",
     "pin_dmi_name": "D-",
-    "pin_dmi_desc": "Pin di test per USB Dati -"
+    "pin_dmi_desc": "Pin di test per USB Dati -",
+    "oledDisplayTitle": "Display OLED"
 }
