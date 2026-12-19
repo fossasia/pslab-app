@@ -447,14 +447,17 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
 
   void singleChannelRisingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
+    final channelOffset = 2 * currentChannel;
 
-    for (int i = 1; i < xData.length; i += 6) {
-      tempInput.add(FlSpot(
-          xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
-      tempInput.add(FlSpot(xData[i + 1].toDouble(),
-          (yData[i + 1] + 2 * currentChannel).toDouble()));
-      tempInput.add(FlSpot(xData[i + 2].toDouble(),
-          (yData[i + 2] + 2 * currentChannel).toDouble()));
+    for (int i = 1; i < xData.length; i++) {
+      if (yData[i] <= yData[i - 1]) continue;
+
+      final time = xData[i];
+      final low = yData[i - 1] + channelOffset;
+      final high = yData[i] + channelOffset;
+      tempInput.add(FlSpot(time, low));
+      tempInput.add(FlSpot(time, high));
+      tempInput.add(FlSpot(time, low));
     }
 
     setDataSet();
@@ -486,6 +489,26 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
     }
 
     setDataSet();
+  }
+
+  void plotChannel(String edgeOption, List<double> xData, List<double> yData) {
+    switch (edgeOption) {
+      case "EVERY EDGE":
+        singleChannelEveryEdge(xData, yData);
+        break;
+      case "EVERY FALLING EDGE":
+        singleChannelFourthRisingEdge(xData);
+        break;
+      case "EVERY RISING EDGE":
+        singleChannelRisingEdges(xData, yData);
+        break;
+      case "EVERY FOURTH RISING EDGE":
+        singleChannelRisingEdges(xData, yData);
+        break;
+      default:
+        singleChannelOtherEdges(xData, yData);
+        break;
+    }
   }
 
   Future<void> captureOne(String channelName, String edgeName) async {
@@ -543,23 +566,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
       logger.t("X-Axis: $string1");
       logger.t("Y-Axis: $string2");
 
-      switch (edgeOption) {
-        case "EVERY EDGE":
-          singleChannelEveryEdge(xAxis, yAxis);
-          break;
-        case "EVERY FALLING EDGE":
-          singleChannelFourthRisingEdge(xAxis);
-          break;
-        case "EVERY RISING EDGE":
-          singleChannelRisingEdges(xAxis, yAxis);
-          break;
-        case "EVERY FOURTH RISING EDGE":
-          singleChannelFallingEdges(xAxis, yAxis);
-          break;
-        default:
-          singleChannelOtherEdges(xAxis, yAxis);
-          break;
-      }
+      plotChannel(edgeOption, xAxis, yAxis);
     }
   }
 
@@ -636,23 +643,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
       yaxis.add(digitalChannels[1].getYAxis());
 
       for (int i = 0; i < channelMode; i++) {
-        switch (edgeOption[i]) {
-          case "EVERY EDGE":
-            singleChannelEveryEdge(xaxis[i], yaxis[i]);
-            break;
-          case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
-            break;
-          case "EVERY RISING EDGE":
-            singleChannelRisingEdges(xaxis[i], yaxis[i]);
-            break;
-          case "EVERY FOURTH RISING EDGE":
-            singleChannelFallingEdges(xaxis[i], yaxis[i]);
-            break;
-          default:
-            singleChannelOtherEdges(xaxis[i], yaxis[i]);
-            break;
-        }
+        plotChannel(edgeOption[i], xaxis[i], yaxis[i]);
         currentChannel++;
       }
     }
@@ -745,23 +736,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
       yaxis.add(digitalChannels[2].getYAxis());
 
       for (int i = 0; i < channelMode; i++) {
-        switch (edgeOption[i]) {
-          case "EVERY EDGE":
-            singleChannelEveryEdge(xaxis[i], yaxis[i]);
-            break;
-          case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
-            break;
-          case "EVERY RISING EDGE":
-            singleChannelRisingEdges(xaxis[i], yaxis[i]);
-            break;
-          case "EVERY FOURTH RISING EDGE":
-            singleChannelFallingEdges(xaxis[i], yaxis[i]);
-            break;
-          default:
-            singleChannelOtherEdges(xaxis[i], yaxis[i]);
-            break;
-        }
+        plotChannel(edgeOption[i], xaxis[i], yaxis[i]);
         currentChannel++;
       }
     }
@@ -864,23 +839,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
       yaxis.add(digitalChannels[3].getYAxis());
 
       for (int i = 0; i < channelMode; i++) {
-        switch (edgeOption[i]) {
-          case "EVERY EDGE":
-            singleChannelEveryEdge(xaxis[i], yaxis[i]);
-            break;
-          case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
-            break;
-          case "EVERY RISING EDGE":
-            singleChannelRisingEdges(xaxis[i], yaxis[i]);
-            break;
-          case "EVERY FOURTH RISING EDGE":
-            singleChannelFallingEdges(xaxis[i], yaxis[i]);
-            break;
-          default:
-            singleChannelOtherEdges(xaxis[i], yaxis[i]);
-            break;
-        }
+        plotChannel(edgeOption[i], xaxis[i], yaxis[i]);
         currentChannel++;
       }
     }
