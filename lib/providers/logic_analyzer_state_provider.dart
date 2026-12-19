@@ -448,7 +448,12 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   void singleChannelRisingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
 
-    for (int i = 1; i < xData.length; i += 6) {
+    if (xData.isNotEmpty && yData.isNotEmpty) {
+      tempInput.add(FlSpot(
+          xData[0].toDouble(), (yData[0] + 2 * currentChannel).toDouble()));
+    }
+
+    for (int i = 1; i + 2 < xData.length && i + 2 < yData.length; i += 3) {
       tempInput.add(FlSpot(
           xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
       tempInput.add(FlSpot(xData[i + 1].toDouble(),
@@ -463,7 +468,12 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   void singleChannelFallingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
 
-    for (int i = 4; i < xData.length; i += 6) {
+    if (xData.isNotEmpty && yData.isNotEmpty) {
+      tempInput.add(FlSpot(
+          xData[0].toDouble(), (yData[0] + 2 * currentChannel).toDouble()));
+    }
+
+    for (int i = 1; i + 2 < xData.length && i + 2 < yData.length; i += 3) {
       tempInput.add(FlSpot(
           xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
       tempInput.add(FlSpot(xData[i + 1].toDouble(),
@@ -495,8 +505,8 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
     try {
       channels[0] = channelName;
 
-      int? channelNumber = _scienceLab.calculateDigitalChannel(channelName);
-      digitalChannel = _scienceLab.getDigitalChannel(channelNumber!);
+      int channelNumber = _scienceLab.calculateDigitalChannel(channelName)!;
+      digitalChannel = _scienceLab.getDigitalChannel(channelNumber);
       edgeOption = edgeName;
 
       switch (edgeOption) {
@@ -520,7 +530,12 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
           break;
       }
 
-      await _scienceLab.startTwoChannelLA(null, null, 67, null, null, null);
+      List<int> modes = [everyEdge, everyEdge];
+      if (channelNumber < modes.length) {
+        modes[channelNumber] = digitalChannel.mode;
+      }
+      await _scienceLab.startTwoChannelLA(
+          ['LA1', 'LA2'], modes, 67, null, null, null);
       await Future.delayed(const Duration(seconds: 1));
       LinkedHashMap<String, int>? data = await _scienceLab.getLAInitialStates();
       await Future.delayed(const Duration(seconds: 1));
@@ -548,13 +563,13 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
           singleChannelEveryEdge(xAxis, yAxis);
           break;
         case "EVERY FALLING EDGE":
-          singleChannelFourthRisingEdge(xAxis);
+          singleChannelFallingEdges(xAxis, yAxis);
           break;
         case "EVERY RISING EDGE":
           singleChannelRisingEdges(xAxis, yAxis);
           break;
         case "EVERY FOURTH RISING EDGE":
-          singleChannelFallingEdges(xAxis, yAxis);
+          singleChannelRisingEdges(xAxis, yAxis);
           break;
         default:
           singleChannelOtherEdges(xAxis, yAxis);
@@ -641,13 +656,13 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
             singleChannelEveryEdge(xaxis[i], yaxis[i]);
             break;
           case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
+            singleChannelFallingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY RISING EDGE":
             singleChannelRisingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY FOURTH RISING EDGE":
-            singleChannelFallingEdges(xaxis[i], yaxis[i]);
+            singleChannelRisingEdges(xaxis[i], yaxis[i]);
             break;
           default:
             singleChannelOtherEdges(xaxis[i], yaxis[i]);
@@ -750,13 +765,13 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
             singleChannelEveryEdge(xaxis[i], yaxis[i]);
             break;
           case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
+            singleChannelFallingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY RISING EDGE":
             singleChannelRisingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY FOURTH RISING EDGE":
-            singleChannelFallingEdges(xaxis[i], yaxis[i]);
+            singleChannelRisingEdges(xaxis[i], yaxis[i]);
             break;
           default:
             singleChannelOtherEdges(xaxis[i], yaxis[i]);
@@ -869,13 +884,13 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
             singleChannelEveryEdge(xaxis[i], yaxis[i]);
             break;
           case "EVERY FALLING EDGE":
-            singleChannelFourthRisingEdge(xaxis[i]);
+            singleChannelFallingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY RISING EDGE":
             singleChannelRisingEdges(xaxis[i], yaxis[i]);
             break;
           case "EVERY FOURTH RISING EDGE":
-            singleChannelFallingEdges(xaxis[i], yaxis[i]);
+            singleChannelRisingEdges(xaxis[i], yaxis[i]);
             break;
           default:
             singleChannelOtherEdges(xaxis[i], yaxis[i]);
