@@ -575,7 +575,12 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
         _filteredFiles = _allFiles.where((loggedFile) {
           final fileName = loggedFile.file.uri.pathSegments.last.toLowerCase();
           final instrumentName = loggedFile.instrumentName.toLowerCase();
-          return fileName.contains(search) || instrumentName.contains(search);
+          final localizedOledName = instrumentName == oledDisplayStorageName
+              ? appLocalizations.oledDisplayTitle.toLowerCase()
+              : '';
+          return fileName.contains(search) ||
+              instrumentName.contains(search) ||
+              localizedOledName.contains(search);
         }).toList();
       }
       _selectedPaths.removeWhere(

@@ -34,7 +34,7 @@ List<String> instrumentIcons = [
   'assets/icons/tile_icon_oled_screen.png',
 ];
 
-List<String> get instrumentNames => [
+List<String> instrumentNames = [
   appLocalizations.oscilloscope.toLowerCase(),
   appLocalizations.multimeter.toLowerCase(),
   appLocalizations.logicAnalyzer.toLowerCase(),
