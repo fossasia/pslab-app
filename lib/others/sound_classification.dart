@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -15,6 +16,7 @@ class ActiveSoundEvent {
 }
 
 class SoundClassificationService {
+  // See https://huggingface.co/thelou1s/yamnet for more infos on model file.
   static const String modelUrl =
       'https://huggingface.co/thelou1s/yamnet/resolve/main/lite-model_yamnet_classification_tflite_1.tflite';
   static const String modelFileName = 'yamnet_final.tflite';
@@ -27,23 +29,30 @@ class SoundClassificationService {
 
   Future<void> initializeEngine() async {
     try {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/$modelFileName');
+      if (kIsWeb) {
+        await initializeWeb();
 
-      if (!await file.exists() || await file.length() < 1000000) {
-        if (await file.exists()) await file.delete();
-        logger.i("Downloading YAMNet model...");
-        final response = await http.get(Uri.parse(modelUrl));
-        if (response.statusCode == 200) {
-          await file.writeAsBytes(response.bodyBytes);
-        } else {
-          throw Exception(
-              "Download failed with status: ${response.statusCode}");
+        _interpreter = await Interpreter.fromAsset(
+            'lite-model_yamnet_classification_tflite_1.tflite');
+      } else {
+        final dir = await getApplicationDocumentsDirectory();
+        final file = File('${dir.path}/$modelFileName');
+
+        if (!await file.exists() || await file.length() < 1000000) {
+          if (await file.exists()) await file.delete();
+          logger.i("Downloading YAMNet model...");
+          final response = await http.get(Uri.parse(modelUrl));
+          if (response.statusCode == 200) {
+            await file.writeAsBytes(response.bodyBytes);
+          } else {
+            throw Exception(
+                "Download failed with status: ${response.statusCode}");
+          }
         }
-      }
 
-      final options = InterpreterOptions()..threads = 2;
-      _interpreter = Interpreter.fromFile(file, options: options);
+        final options = InterpreterOptions()..threads = 2;
+        _interpreter = Interpreter.fromFile(file, options: options);
+      }
 
       final csvData =
           await rootBundle.loadString('assets/yamnet_class_map.csv');
