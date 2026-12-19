@@ -448,7 +448,12 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   void singleChannelRisingEdges(List<double> xData, List<double> yData) {
     tempInput = [];
 
-    for (int i = 1; i < xData.length; i += 6) {
+    if (xData.isNotEmpty && yData.isNotEmpty) {
+      tempInput.add(FlSpot(
+          xData[0].toDouble(), (yData[0] + 2 * currentChannel).toDouble()));
+    }
+
+    for (int i = 1; i + 2 < xData.length && i + 2 < yData.length; i += 3) {
       tempInput.add(FlSpot(
           xData[i].toDouble(), (yData[i] + 2 * currentChannel).toDouble()));
       tempInput.add(FlSpot(xData[i + 1].toDouble(),
