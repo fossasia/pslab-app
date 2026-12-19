@@ -237,10 +237,10 @@ packages:
     dependency: "direct main"
     description:
       name: csv
-      sha256: "0a70422980f1f9b46e806ec502f4d331e12ea81cdd7f1259807e0a372cbdf1e5"
+      sha256: "6b1177c3cc6d7b2822cb81863384c2cd23137900ec0d27712ffde153372ab5e0"
       url: "https://pub.dev"
     source: hosted
-    version: "8.0.2"
+    version: "8.1.0"
   cupertino_icons:
     dependency: "direct main"
     description:
