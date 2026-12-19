@@ -24,6 +24,7 @@ import 'package:pslab/view/compass_screen.dart';
 import 'package:pslab/view/oled_display_screen.dart';
 
 import '../l10n/app_localizations.dart';
+import '../constants.dart';
 import '../others/data_service.dart';
 import '../others/recording_duration.dart';
 import '../providers/locator.dart';
@@ -654,7 +655,7 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
       appLocalizations.accelerometer.toLowerCase(),
       appLocalizations.compassTitle.toLowerCase(),
       appLocalizations.thermometerTitle.toLowerCase(),
-      appLocalizations.oledDisplayTitle.toLowerCase(),
+      oledDisplayStorageName,
       appLocalizations.gasSensor.toLowerCase(),
     };
 
