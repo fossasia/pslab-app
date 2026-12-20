@@ -16,6 +16,8 @@ class MLX90614Provider extends ChangeNotifier {
 
   bool _isDisposed = false;
   bool _isFetching = false;
+  bool _hasCurrentSample = false;
+  bool _rejectingSamples = false;
 
   double _objectTemperature = 0.0;
   double _ambientTemperature = 0.0;
@@ -31,6 +33,9 @@ class MLX90614Provider extends ChangeNotifier {
 
   double _currentTime = 0.0;
   static const int maxDataPoints = 1000;
+
+  /// Whether the temperature cards have a pair to show.
+  bool get hasCurrentSample => _hasCurrentSample;
 
   double get objectTemperature => _objectTemperature;
   double get ambientTemperature => _ambientTemperature;
@@ -90,6 +95,7 @@ class MLX90614Provider extends ChangeNotifier {
         Timer.periodic(Duration(milliseconds: _timegapMs), (timer) async {
       if (_isFetching || _isDisposed) return;
       _isFetching = true;
+      _currentTime += _timegapMs / 1000.0;
 
       try {
         await _fetchSensorData();
@@ -102,7 +108,16 @@ class MLX90614Provider extends ChangeNotifier {
         if (_isLooping && _objectTemperatureData.length >= maxDataPoints) {
           _removeOldestDataPoints();
         }
+      } on MLX90614InvalidTemperature catch (error) {
+        if (!_rejectingSamples) {
+          logger.w(error.message);
+          _rejectingSamples = true;
+        }
       } catch (e) {
+        if (_hasCurrentSample) {
+          _hasCurrentSample = false;
+          if (!_isDisposed) notifyListeners();
+        }
         String errorMsg = e.toString();
         if (errorMsg.contains("Expected")) {
           logger.w('MLX90614 dropped a frame. Skipping gracefully...');
@@ -129,15 +144,17 @@ class MLX90614Provider extends ChangeNotifier {
     try {
       final rawData = await _mlx90614!.getRawData();
 
+      _hasCurrentSample = true;
+      _rejectingSamples = false;
       _objectTemperature = rawData['objectTemperature'] ?? 0.0;
       _ambientTemperature = rawData['ambientTemperature'] ?? 0.0;
-
-      _currentTime += _timegapMs / 1000.0;
 
       _addDataPoint(_objectTemperatureData, _objectTemperature);
       _addDataPoint(_ambientTemperatureData, _ambientTemperature);
 
       if (!_isDisposed) notifyListeners();
+    } on MLX90614InvalidTemperature {
+      rethrow;
     } catch (e) {
       logger.e('Error in _fetchSensorData: $e');
       rethrow;
@@ -183,6 +200,8 @@ class MLX90614Provider extends ChangeNotifier {
   }
 
   void clearData() {
+    _hasCurrentSample = false;
+    _rejectingSamples = false;
     _objectTemperatureData.clear();
     _ambientTemperatureData.clear();
     _objectTemperature = 0.0;
