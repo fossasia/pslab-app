@@ -471,6 +471,7 @@
     "renamed": "File renamed",
     "renameError": "Could not rename the file",
     "fileNameExists": "A file with that name already exists",
+    "fileNameTooLong": "File name is too long",
     "deleteHint": "Are you sure you want to delete this file?",
     "soundmeterSnackBarMessage": "Unable to access sound sensor",
     "dangerous": "Dangerous",
