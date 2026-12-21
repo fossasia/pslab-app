@@ -60,6 +60,28 @@ void main() {
     expect(fit[2], closeTo(1, 1e-9));
   });
 
+  // Ten samples per period, so a duty cycle of 10% or 90% is one sample wide.
+  for (final duty in [0.1, 0.9]) {
+    test('squareFit keeps one sample wide pulses, duty $duty', () {
+      final t = List<double>.generate(100, (i) => i * 100.0);
+      final y =
+          t.map((t) => (t + 300) % 1000 < 1000 * duty ? 3.0 : -3.0).toList();
+      final fit = AnalyticsClass().squareFit(t, y);
+      expect(fit[0], closeTo(3, 1e-9));
+      expect(fit[1], closeTo(1000, 1e-9));
+      expect(fit[3], closeTo(duty, 1e-9));
+    });
+  }
+
+  test('squareFit gives no fit for uneven spikes on a flat signal', () {
+    final t = List<double>.generate(500, (i) => i * 100.0);
+    final y = List<double>.filled(500, 1.0);
+    for (final i in [37, 140, 151, 290, 430]) {
+      y[i] = 20;
+    }
+    expect(AnalyticsClass().squareFit(t, y), isEmpty);
+  });
+
   test('squareFit of an empty signal is empty', () {
     expect(AnalyticsClass().squareFit([], []), isEmpty);
   });

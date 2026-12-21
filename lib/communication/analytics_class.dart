@@ -148,6 +148,16 @@ class AnalyticsClass {
       }
       y.last = y[y.length - 2];
     }
+    List<double> fit = _squareFitOf(xReal, y, false);
+    if (fit.isNotEmpty) return fit;
+    // The median also removes pulses that are one sample wide, which a wave
+    // with a very short or long duty cycle has. Use the signal as it is then,
+    // but only if the edges are evenly spaced, which spikes are not.
+    return _squareFitOf(xReal, yReal, true);
+  }
+
+  List<double> _squareFitOf(
+      List<double> xReal, List<double> y, bool needEvenEdges) {
     double mx = y.reduce(max);
     double mn = y.reduce(min);
     double middle = (mx + mn) / 2;
@@ -168,6 +178,14 @@ class AnalyticsClass {
       }
     }
     if (risingEdges.length < 2) return [];
+    if (needEvenEdges) {
+      if (risingEdges.length < 3) return [];
+      List<int> gaps = [
+        for (int i = 1; i < risingEdges.length; i++)
+          risingEdges[i] - risingEdges[i - 1]
+      ];
+      if (gaps.reduce(max) - gaps.reduce(min) > 1) return [];
+    }
 
     // Average the levels and the duty cycle over whole periods.
     int first = risingEdges.first;
