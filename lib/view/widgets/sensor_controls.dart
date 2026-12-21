@@ -193,6 +193,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
         cursorColor: blackTextColor,
         onChanged: _onNumberChanged,
         onSubmitted: _onTextFieldSubmitted,
+        onTapOutside: (_) => _textFieldFocusNode.unfocus(),
       ),
     );
   }
