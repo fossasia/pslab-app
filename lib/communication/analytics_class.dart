@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:data/data.dart';
-import 'package:pslab/others/logger_service.dart';
 
 class AnalyticsClass {
   //---------------------------- Sine Fit ---------------------------------//
