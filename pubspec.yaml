@@ -51,7 +51,7 @@ dependencies:
   web: ^1.1.2
   mp_audio_stream: ^0.3.0
   ffi: ^2.2.0
-  home_widget: ^0.10.0
+  home_widget: ^0.11.0
   image_picker: ^1.2.4
   rust_lib_pslab:
     path: rust_builder
