@@ -6,13 +6,16 @@ on:
     types:
       - closed
 
+permissions:
+  contents: write
+
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   delete_screenshots:
     name: Delete Screenshots
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Delete Screenshots
         run: |

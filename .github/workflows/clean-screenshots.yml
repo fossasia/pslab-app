@@ -5,12 +5,16 @@ on:
   - cron: '0 3 * * 0'
   workflow_dispatch:
 
+permissions:
+  contents: write
+  pull-requests: read
+
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
