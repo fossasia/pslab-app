@@ -17,7 +17,7 @@ env:
 jobs:
   changes:
     name: Detect Changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       is_code: ${{ steps.check.outputs.is_code }}
     steps:
