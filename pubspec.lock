@@ -463,10 +463,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_litert
-      sha256: e9fb853fa184e6b112865c477497876fd18077562e57721fbbefd9abe251b07b
+      sha256: "0d5bb4b7f9456ef57a7b7f24c63aa357f295de32f6e93ce3a6b557124c6008a5"
       url: "https://pub.dev"
     source: hosted
-    version: "4.3.0"
+    version: "4.5.0"
   flutter_localizations:
     dependency: "direct main"
     description: flutter
