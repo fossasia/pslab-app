@@ -92,8 +92,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   late bool squareFit;
   late String triggerChannel;
   late String triggerMode;
-  late String curveFittingChannel1;
-  late String curveFittingChannel2;
+  late String curveFittingChannel;
   late Map<String, double> xOffsets;
   late Map<String, double> yOffsets;
   late double trigger;
@@ -249,8 +248,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
     sineFit = true;
     squareFit = false;
-    curveFittingChannel1 = '';
-    curveFittingChannel2 = '';
+    curveFittingChannel = '';
     _analyticsClass = AnalyticsClass();
     oscilloscopeAxesScale = OscilloscopeAxesScale();
 
@@ -323,12 +321,8 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
     dataParamsChannels.removeAt(index);
 
-    if (curveFittingChannel1 == channel) {
-      curveFittingChannel1 = '';
-      dataEntriesCurveFit = [];
-    }
-    if (curveFittingChannel2 == channel) {
-      curveFittingChannel2 = '';
+    if (curveFittingChannel == channel) {
+      curveFittingChannel = '';
       dataEntriesCurveFit = [];
     }
   }
@@ -676,7 +670,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
             }
           }
 
-          if (sineFit && channel == curveFittingChannel1) {
+          if (sineFit && channel == curveFittingChannel) {
             List<double> xFit = xData.sublist(startIndex);
             List<double> yFit = yData.sublist(startIndex);
 
@@ -714,7 +708,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
             }
           }
 
-          if (squareFit && channel == curveFittingChannel2) {
+          if (squareFit && channel == curveFittingChannel) {
             List<double> xFit = xData.sublist(startIndex);
             List<double> yFit = yData.sublist(startIndex);
 
