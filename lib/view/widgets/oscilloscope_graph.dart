@@ -49,9 +49,18 @@ class _OscilloscopeGraphState extends State<OscilloscopeGraph> {
   }
 
   double _maxX(OscilloscopeStateProvider provider) {
+    if (provider.isFourierTransformSelected) {
+      return provider.oscilloscopeAxesScale.xAxisScale;
+    }
     return provider.oscilloscopeAxesScale.xAxisScale == 875
         ? provider.oscilloscopeAxesScale.xAxisScale
         : provider.oscilloscopeAxesScale.xAxisScale / 1000;
+  }
+
+  double _xAxisInterval(OscilloscopeStateProvider provider) {
+    return provider.isFourierTransformSelected
+        ? provider.oscilloscopeAxesScale.xAxisScale / 5
+        : provider.oscilloscopeAxesScale.getTimebaseInterval();
   }
 
   Widget _buildLegend(OscilloscopeStateProvider provider) {
@@ -121,8 +130,7 @@ class _OscilloscopeGraphState extends State<OscilloscopeGraph> {
                     ),
                     sideTitles: SideTitles(
                       maxIncluded: false,
-                      interval:
-                          provider.oscilloscopeAxesScale.getTimebaseInterval(),
+                      interval: _xAxisInterval(provider),
                       reservedSize: 20,
                       showTitles: true,
                       getTitlesWidget: topTitleWidgets,
@@ -175,8 +183,7 @@ class _OscilloscopeGraphState extends State<OscilloscopeGraph> {
                   drawVerticalLine: true,
                   horizontalInterval:
                       provider.oscilloscopeAxesScale.yAxisScaleMax / 4,
-                  verticalInterval:
-                      provider.oscilloscopeAxesScale.getTimebaseInterval(),
+                  verticalInterval: _xAxisInterval(provider),
                   getDrawingHorizontalLine: (value) {
                     return const FlLine(
                       color: Color.fromARGB(50, 255, 255, 255),
@@ -269,7 +276,7 @@ class _OscilloscopeGraphState extends State<OscilloscopeGraph> {
                   : const SizedBox.shrink(),
               sideTitles: SideTitles(
                 maxIncluded: false,
-                interval: provider.oscilloscopeAxesScale.getTimebaseInterval(),
+                interval: _xAxisInterval(provider),
                 reservedSize: showTimeAxis ? 20 : 8,
                 showTitles: showTimeAxis,
                 getTitlesWidget: topTitleWidgets,
@@ -304,8 +311,7 @@ class _OscilloscopeGraphState extends State<OscilloscopeGraph> {
             drawVerticalLine: true,
             horizontalInterval:
                 provider.oscilloscopeAxesScale.yAxisScaleMax / 4,
-            verticalInterval:
-                provider.oscilloscopeAxesScale.getTimebaseInterval(),
+            verticalInterval: _xAxisInterval(provider),
             getDrawingHorizontalLine: (value) {
               return const FlLine(
                 color: Color.fromARGB(50, 255, 255, 255),

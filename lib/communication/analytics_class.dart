@@ -3,7 +3,39 @@ import 'dart:math';
 import 'package:data/data.dart';
 import 'package:pslab/others/logger_service.dart';
 
+class SpectrumBin {
+  const SpectrumBin({required this.frequency, required this.magnitude});
+
+  final double frequency;
+  final double magnitude;
+}
+
 class AnalyticsClass {
+  List<SpectrumBin> frequencySpectrum(
+    List<double> samples, {
+    required double samplingRate,
+  }) {
+    if (!samplingRate.isFinite || samplingRate <= 0) {
+      throw ArgumentError.value(samplingRate, 'samplingRate');
+    }
+    if (samples.length < 2) return [];
+
+    final length = samples.length;
+    final transformed = fft(samples.map((sample) => Complex(sample)).toList());
+    final binCount = length ~/ 2 + 1;
+
+    return List.generate(binCount, (index) {
+      double magnitude = transformed[index].abs() / length;
+      final isNyquist = length.isEven && index == length ~/ 2;
+      if (index != 0 && !isNyquist) magnitude *= 2;
+
+      return SpectrumBin(
+        frequency: index * samplingRate / length,
+        magnitude: magnitude,
+      );
+    });
+  }
+
   //---------------------------- Sine Fit ---------------------------------//
   List<double> sineFit(List<double> xReal, List<double> yReal) {
     int n = xReal.length;
