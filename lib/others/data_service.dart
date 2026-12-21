@@ -13,6 +13,29 @@ import '../l10n/app_localizations.dart';
 import '../providers/locator.dart';
 import 'recording_duration.dart';
 
+enum RenameFileStatus {
+  success,
+  alreadyExists,
+  nameTooLong,
+  error,
+}
+
+class RenameFileResult {
+  final RenameFileStatus status;
+  final String? path;
+
+  const RenameFileResult._(this.status, [this.path]);
+
+  const RenameFileResult.success(String path)
+      : this._(RenameFileStatus.success, path);
+  const RenameFileResult.alreadyExists()
+      : this._(RenameFileStatus.alreadyExists);
+  const RenameFileResult.nameTooLong() : this._(RenameFileStatus.nameTooLong);
+  const RenameFileResult.error() : this._(RenameFileStatus.error);
+
+  bool get isSuccess => status == RenameFileStatus.success;
+}
+
 class DataService {
   AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
 
@@ -154,31 +177,59 @@ class DataService {
     }
   }
 
-  Future<String?> renameFile(String filePath, String newBaseName) async {
+  static bool isFileNameTooLong(String fileName, {bool? isWindows}) {
+    if (isWindows ?? Platform.isWindows) {
+      return fileName.length > 255;
+    }
+    return utf8.encode(fileName).length > 255;
+  }
+
+  static bool _isNameTooLongException(FileSystemException e) {
+    final code = e.osError?.errorCode;
+    if (code == 36 || code == 63 || code == 206) {
+      return true;
+    }
+    final message = e.osError?.message.toLowerCase() ?? '';
+    return message.contains('too long');
+  }
+
+  Future<RenameFileResult> renameFile(
+      String filePath, String newBaseName) async {
     try {
       final file = File(filePath);
-      if (!await file.exists()) return null;
+      if (!await file.exists()) return const RenameFileResult.error();
 
       final trimmed = newBaseName.trim().replaceAll(RegExp(r'[\\/]'), '');
-      if (trimmed.isEmpty) return null;
+      if (trimmed.isEmpty) return const RenameFileResult.error();
 
       final extension = file.path.split('.').last;
       final newName =
           trimmed.endsWith('.$extension') ? trimmed : '$trimmed.$extension';
+      if (isFileNameTooLong(newName)) {
+        logger.w('Cannot rename: $newName is too long.');
+        return const RenameFileResult.nameTooLong();
+      }
+
       final newPath = '${file.parent.path}/$newName';
 
-      if (newPath == filePath) return filePath;
+      if (newPath == filePath) return RenameFileResult.success(filePath);
       if (await File(newPath).exists()) {
         logger.w('Cannot rename: $newName already exists.');
-        return null;
+        return const RenameFileResult.alreadyExists();
       }
 
       final renamed = await file.rename(newPath);
       logger.i('File renamed to ${renamed.path}');
-      return renamed.path;
+      return RenameFileResult.success(renamed.path);
+    } on FileSystemException catch (e) {
+      logger.e('Error renaming file: $e');
+      if (_isNameTooLongException(e)) {
+        return const RenameFileResult.nameTooLong();
+      }
+      return const RenameFileResult.error();
     } catch (e) {
       logger.e('Error renaming file: $e');
-      return null;
+      return const RenameFileResult.error();
     }
   }
 

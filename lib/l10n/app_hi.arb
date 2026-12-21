@@ -719,5 +719,6 @@
     "saw" : "सॉ",
     "comingSoon": "जल्दी आ रहा है",
     "startRecording": "रिकॉर्डिंग शुरू करें",
-    "stopRecording": "रिकॉर्डिंग बंद करें"
+    "stopRecording": "रिकॉर्डिंग बंद करें",
+    "fileNameTooLong": "फ़ाइल का नाम बहुत लंबा है"
 }
