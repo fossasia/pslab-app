@@ -1065,8 +1065,7 @@ class PSLabFunctions extends Common {
         mPacketHandler.sendByte((trim / 2).toInt());
       }
       mPacketHandler.sendInt(chargeTime);
-      await Future.delayed(
-          Duration(seconds: (chargeTime * 1e-6 + 0.02).toInt()));
+      await Future.delayed(Duration(microseconds: chargeTime + 20000));
       int vCode;
       int i = 0;
       do {
