@@ -112,50 +112,12 @@ class _DataAnalysisState extends State<DataAnalysisWidget> {
                       ),
                     ),
                     Positioned(
-                      top: -2,
-                      right: 0,
-                      child: DropdownMenu<String>(
-                        width: 95,
-                        initialSelection:
-                            oscilloscopeStateProvider.curveFittingChannel1,
-                        dropdownMenuEntries: <String>[
-                          '',
-                          'CH1',
-                          'CH2',
-                          'CH3',
-                          'MIC',
-                        ].map(
-                          (String value) {
-                            return DropdownMenuEntry<String>(
-                              label: value,
-                              value: value,
-                            );
-                          },
-                        ).toList(),
-                        inputDecorationTheme: const InputDecorationTheme(
-                          border: InputBorder.none,
-                        ),
-                        textStyle: TextStyle(
-                          color: oscilloscopeOptionLabelColor,
-                          fontSize: 14.5,
-                        ),
-                        onSelected: (value) {
-                          setState(
-                            () {
-                              oscilloscopeStateProvider.curveFittingChannel1 =
-                                  value!;
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                    Positioned(
                       bottom: -6,
                       right: 0,
                       child: DropdownMenu<String>(
                         width: 95,
                         initialSelection:
-                            oscilloscopeStateProvider.curveFittingChannel2,
+                            oscilloscopeStateProvider.curveFittingChannel,
                         dropdownMenuEntries: <String>[
                           '',
                           'CH1',
@@ -180,7 +142,7 @@ class _DataAnalysisState extends State<DataAnalysisWidget> {
                         onSelected: (value) {
                           setState(
                             () {
-                              oscilloscopeStateProvider.curveFittingChannel2 =
+                              oscilloscopeStateProvider.curveFittingChannel =
                                   value!;
                             },
                           );
