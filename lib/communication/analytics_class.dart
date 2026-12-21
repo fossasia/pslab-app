@@ -10,8 +10,8 @@ class AnalyticsClass {
   /// spaced. The phase refers to x = 0.
   List<double> sineFit(List<double> xReal, List<double> yReal) {
     int n = xReal.length;
-    // Not enough samples for an amplitude, a phase and an offset.
-    if (n < 3) return [0, 0, n == 0 ? 0 : yReal.arithmeticMean(), 0];
+    // Not enough samples for a frequency, an amplitude, a phase and an offset.
+    if (n < 4) return [0, 0, n == 0 ? 0 : yReal.arithmeticMean(), 0];
     double mean = yReal.arithmeticMean();
     double step = (xReal.last - xReal.first) / (n - 1);
 
@@ -36,6 +36,17 @@ class AnalyticsClass {
       if (fit[3] < best[3]) {
         best = fit;
         frequency = min(low + i * spacing, nyquist);
+      }
+    }
+    // A capture shorter than one period has no clear peak in the spectrum, so
+    // the true frequency can be below the search range. Go on downwards as long
+    // as the fit gets better.
+    if (frequency == low) {
+      while (frequency - spacing > 0) {
+        List<double> fit = _fitAtFrequency(xReal, yReal, frequency - spacing);
+        if (fit[3] >= best[3]) break;
+        best = fit;
+        frequency -= spacing;
       }
     }
     for (int i = 0; i < 40; i++) {
@@ -65,27 +76,34 @@ class AnalyticsClass {
   /// as [a, b, offset, sum of the squared errors].
   List<double> _fitAtFrequency(
       List<double> x, List<double> y, double frequency) {
-    double s = 0, c = 0, ss = 0, cc = 0, sc = 0, sy = 0, cy = 0, sumY = 0;
-    for (int i = 0; i < x.length; i++) {
-      double sine = sin(2 * pi * frequency * x[i]);
-      double cosine = cos(2 * pi * frequency * x[i]);
-      s += sine;
-      c += cosine;
-      ss += sine * sine;
-      cc += cosine * cosine;
-      sc += sine * cosine;
-      sy += sine * y[i];
-      cy += cosine * y[i];
+    int n = x.length;
+    List<double> sine = List<double>.filled(n, 0);
+    List<double> cosine = List<double>.filled(n, 0);
+    double sumS = 0, sumC = 0, sumY = 0;
+    for (int i = 0; i < n; i++) {
+      double angle = 2 * pi * frequency * x[i];
+      sine[i] = sin(angle);
+      cosine[i] = cos(angle);
+      sumS += sine[i];
+      sumC += cosine[i];
       sumY += y[i];
     }
-    int n = x.length;
+    double meanS = sumS / n, meanC = sumC / n, meanY = sumY / n;
 
-    // Remove the offset from the normal equations, then solve for a and b.
-    double m11 = ss - s * s / n;
-    double m22 = cc - c * c / n;
-    double m12 = sc - s * c / n;
-    double r1 = sy - s * sumY / n;
-    double r2 = cy - c * sumY / n;
+    // Take the means off first, which removes the offset from the normal
+    // equations without subtracting large, nearly equal sums. Those lose most
+    // of their digits for a short piece of a slow wave.
+    double m11 = 0, m22 = 0, m12 = 0, r1 = 0, r2 = 0;
+    for (int i = 0; i < n; i++) {
+      double ds = sine[i] - meanS;
+      double dc = cosine[i] - meanC;
+      double dy = y[i] - meanY;
+      m11 += ds * ds;
+      m22 += dc * dc;
+      m12 += ds * dc;
+      r1 += ds * dy;
+      r2 += dc * dy;
+    }
     double det = m11 * m22 - m12 * m12;
     double a = 0;
     double b = 0;
@@ -98,14 +116,12 @@ class AnalyticsClass {
       // At the Nyquist frequency the sine term vanishes at every sample.
       b = r2 / m22;
     }
-    double offset = (sumY - a * s - b * c) / n;
+    double offset = meanY - a * meanS - b * meanC;
 
     double error = 0;
     for (int i = 0; i < n; i++) {
-      double residual = y[i] -
-          offset -
-          a * sin(2 * pi * frequency * x[i]) -
-          b * cos(2 * pi * frequency * x[i]);
+      double residual =
+          (y[i] - meanY) - a * (sine[i] - meanS) - b * (cosine[i] - meanC);
       error += residual * residual;
     }
     return [a, b, offset, error];

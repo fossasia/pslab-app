@@ -695,8 +695,11 @@ class OscilloscopeStateProvider extends ChangeNotifier {
                   ? masterTriggerTime
                   : xData[startIndex];
 
-              for (int k = 0; k < 500; k++) {
-                double x = k * maxX / 500;
+              // At least eight points per period, so that a fast wave is not
+              // drawn as a slower one.
+              int points = max(500, min(4000, (freq * maxX * 8).ceil()));
+              for (int k = 0; k < points; k++) {
+                double x = k * maxX / points;
                 double y = offset +
                     amp *
                         sin(2 * pi * freq * (xFit.first + x) +
