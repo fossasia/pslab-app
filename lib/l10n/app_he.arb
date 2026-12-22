@@ -10,5 +10,6 @@
     "logicAnalyzer": "מאבחן לוגיקה",
     "@logicAnalyzer": {},
     "sensors": "חיישנים",
-    "@sensors": {}
+    "@sensors": {},
+    "oledDisplayTitle": "צג OLED"
 }

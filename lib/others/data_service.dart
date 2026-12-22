@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
+import '../constants.dart';
 import '../providers/locator.dart';
 import 'recording_duration.dart';
 
@@ -367,7 +368,7 @@ class DataService {
         'reading',
         'unit'
       ],
-      appLocalizations.oledDisplayTitle.toLowerCase(): [
+      oledDisplayStorageName: [
         'timestamp',
         'datetime',
         'framebufferhex'

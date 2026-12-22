@@ -9,6 +9,7 @@ const powerSourceScreenTitleKey = 'power_source_screen_title';
 const multimeterScreenTitleKey = 'multimeter_screen_title';
 const waveGeneratorScreenTitleKey = 'wave_generator_screen_title';
 const oscilloscopeScreenTitleKey = 'oscilloscope_screen_title';
+const oledDisplayStorageName = 'oled display';
 
 const int kMaxFileNameLength = 200;
 
@@ -49,5 +50,5 @@ List<String> instrumentNames = [
   appLocalizations.roboticArmTitle.toLowerCase(),
   appLocalizations.gasSensor.toLowerCase(),
   appLocalizations.soundMeter.toLowerCase(),
-  appLocalizations.oledDisplayTitle.toLowerCase(),
+  oledDisplayStorageName,
 ];

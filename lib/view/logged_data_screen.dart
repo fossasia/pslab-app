@@ -24,6 +24,7 @@ import 'package:pslab/view/compass_screen.dart';
 import 'package:pslab/view/oled_display_screen.dart';
 
 import '../l10n/app_localizations.dart';
+import '../constants.dart';
 import '../others/data_service.dart';
 import '../others/recording_duration.dart';
 import '../providers/locator.dart';
@@ -574,7 +575,12 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
         _filteredFiles = _allFiles.where((loggedFile) {
           final fileName = loggedFile.file.uri.pathSegments.last.toLowerCase();
           final instrumentName = loggedFile.instrumentName.toLowerCase();
-          return fileName.contains(search) || instrumentName.contains(search);
+          final localizedOledName = instrumentName == oledDisplayStorageName
+              ? appLocalizations.oledDisplayTitle.toLowerCase()
+              : '';
+          return fileName.contains(search) ||
+              instrumentName.contains(search) ||
+              localizedOledName.contains(search);
         }).toList();
       }
       _selectedPaths.removeWhere(
@@ -654,7 +660,7 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
       appLocalizations.accelerometer.toLowerCase(),
       appLocalizations.compassTitle.toLowerCase(),
       appLocalizations.thermometerTitle.toLowerCase(),
-      appLocalizations.oledDisplayTitle.toLowerCase(),
+      oledDisplayStorageName,
       appLocalizations.gasSensor.toLowerCase(),
     };
 
