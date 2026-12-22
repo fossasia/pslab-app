@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
@@ -13,7 +14,29 @@ import '../l10n/app_localizations.dart';
 import '../providers/locator.dart';
 import 'recording_duration.dart';
 
+enum RenameFileFailure {
+  invalidName,
+  sourceNotFound,
+  alreadyExists,
+  inspectionFailed,
+  osError,
+}
+
+class RenameFileResult {
+  final String? path;
+  final RenameFileFailure? failure;
+
+  const RenameFileResult._({this.path, this.failure});
+
+  const RenameFileResult.success(String path) : this._(path: path);
+  const RenameFileResult.failure(RenameFileFailure failure)
+      : this._(failure: failure);
+
+  bool get isSuccess => path != null;
+}
+
 class DataService {
+  static Future<void> _renameQueue = Future<void>.value();
   AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
 
   bool _isSupportedFormat(String path) {
@@ -154,32 +177,122 @@ class DataService {
     }
   }
 
-  Future<String?> renameFile(String filePath, String newBaseName) async {
+  String _extractFileName(String path) {
+    final separatorPattern = Platform.isWindows ? RegExp(r'[\\/]') : '/';
+    final segments =
+        path.split(separatorPattern).where((s) => s.isNotEmpty).toList();
+    return segments.isNotEmpty ? segments.last : '';
+  }
+
+  Future<bool?> _hasExactDirectoryEntry(Directory dir, String entryName) async {
     try {
-      final file = File(filePath);
-      if (!await file.exists()) return null;
-
-      final trimmed = newBaseName.trim().replaceAll(RegExp(r'[\\/]'), '');
-      if (trimmed.isEmpty) return null;
-
-      final extension = file.path.split('.').last;
-      final newName =
-          trimmed.endsWith('.$extension') ? trimmed : '$trimmed.$extension';
-      final newPath = '${file.parent.path}/$newName';
-
-      if (newPath == filePath) return filePath;
-      if (await File(newPath).exists()) {
-        logger.w('Cannot rename: $newName already exists.');
-        return null;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (_extractFileName(entity.path) == entryName) {
+          return true;
+        }
       }
-
-      final renamed = await file.rename(newPath);
-      logger.i('File renamed to ${renamed.path}');
-      return renamed.path;
+      return false;
     } catch (e) {
-      logger.e('Error renaming file: $e');
+      logger.w('Failed to inspect directory entries in ${dir.path}: $e');
       return null;
     }
+  }
+
+  // Serializes renames within this Dart isolate only; pure dart:io File.rename()
+  // does not provide portable atomic no-replace protection across processes.
+  Future<T> _serializeRename<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _renameQueue = _renameQueue.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<String?> renameFile(String filePath, String newBaseName) async {
+    final result = await renameFileWithResult(filePath, newBaseName);
+    return result.path;
+  }
+
+  Future<RenameFileResult> renameFileWithResult(
+      String filePath, String newBaseName) {
+    return _serializeRename(() async {
+      try {
+        final file = File(filePath);
+        if (!await file.exists()) {
+          return const RenameFileResult.failure(
+              RenameFileFailure.sourceNotFound);
+        }
+
+        final trimmed = newBaseName.trim().replaceAll(RegExp(r'[\\/]'), '');
+        if (trimmed.isEmpty) {
+          return const RenameFileResult.failure(RenameFileFailure.invalidName);
+        }
+
+        final currentFileName = _extractFileName(file.path);
+        final dotIndex = currentFileName.lastIndexOf('.');
+        final isSupportedDotfile =
+            dotIndex == 0 && _isSupportedFormat(currentFileName);
+        final extension = isSupportedDotfile
+            ? currentFileName.substring(1)
+            : (dotIndex > 0 && dotIndex < currentFileName.length - 1)
+                ? currentFileName.substring(dotIndex + 1)
+                : '';
+
+        final newName = extension.isEmpty
+            ? trimmed
+            : (trimmed.toLowerCase().endsWith('.${extension.toLowerCase()}')
+                ? trimmed
+                : '$trimmed.$extension');
+
+        final parentPath = file.parent.path;
+        final newPath = parentPath.endsWith(Platform.pathSeparator) ||
+                (Platform.isWindows && parentPath.endsWith('/'))
+            ? '$parentPath$newName'
+            : '$parentPath${Platform.pathSeparator}$newName';
+
+        if (newName == currentFileName) {
+          return RenameFileResult.success(filePath);
+        }
+        final destType =
+            await FileSystemEntity.type(newPath, followLinks: false);
+        if (destType != FileSystemEntityType.notFound) {
+          final isSameFile = destType != FileSystemEntityType.directory &&
+              await FileSystemEntity.identical(file.path, newPath);
+          final isCaseOnlyRename =
+              newName.toLowerCase() == currentFileName.toLowerCase();
+          if (!isSameFile || !isCaseOnlyRename) {
+            logger.w('Cannot rename: $newName already exists.');
+            return const RenameFileResult.failure(
+                RenameFileFailure.alreadyExists);
+          }
+
+          final hasExactDestEntry =
+              await _hasExactDirectoryEntry(file.parent, newName);
+          if (hasExactDestEntry == null) {
+            logger.w(
+                'Cannot verify destination directory for $newName; aborting rename.');
+            return const RenameFileResult.failure(
+                RenameFileFailure.inspectionFailed);
+          }
+          if (hasExactDestEntry) {
+            logger.w('Cannot rename: $newName already exists.');
+            return const RenameFileResult.failure(
+                RenameFileFailure.alreadyExists);
+          }
+        }
+
+        final renamed = await file.rename(newPath);
+        logger.i('File renamed to ${renamed.path}');
+        return RenameFileResult.success(renamed.path);
+      } catch (e) {
+        logger.e('Error renaming file: $e');
+        return const RenameFileResult.failure(RenameFileFailure.osError);
+      }
+    });
   }
 
   Future<void> deleteAllFiles(String instrumentName) async {
