@@ -83,6 +83,11 @@ class ScientificDataAnalyzer {
       }
 
       String rawColName = headers[colIndex];
+      // Location columns are not measurements, e.g. the Labrador power
+      // source log has only PSU_V before them.
+      if (rawColName == 'Latitude' || rawColName == 'Longitude') {
+        continue;
+      }
       String cleanName = rawColName.toUpperCase();
 
       if (cleanName == 'READINGS' || cleanName == 'WAVEFORM DATA') {

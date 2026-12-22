@@ -89,4 +89,16 @@ void main() {
     expect(
         ScientificDataAnalyzer.instrumentKey('Sound Meter', []), 'sound meter');
   });
+
+  test('skips location columns in a Labrador power source log', () {
+    final labradorPowerSource = <List<dynamic>>[
+      ['Timestamp', 'DateTime', 'PSU_V', 'Latitude', 'Longitude'],
+      ['1000', 'x', '3.30', 0, 0],
+      ['2000', 'x', '3.31', 0, 0],
+    ];
+    expect(
+        ScientificDataAnalyzer.analyze('power source', labradorPowerSource)
+            .keys,
+        ['PSU_V']);
+  });
 }
