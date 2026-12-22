@@ -42,12 +42,15 @@ void main() {
     final sensor = BH1750(bus);
 
     sensor.setRange("1000mLx");
+    expect(bus.written.last, BH1750.res1000mLx);
     expect(await sensor.getRaw(), closeTo(250.0, 1e-9));
 
     sensor.setRange("4000mLx");
+    expect(bus.written.last, BH1750.res4000mLx);
     expect(await sensor.getRaw(), closeTo(250.0, 1e-9));
 
     sensor.setRange("500mLx");
+    expect(bus.written.last, BH1750.res500mLx);
     expect(await sensor.getRaw(), closeTo(125.0, 1e-9));
   });
 }

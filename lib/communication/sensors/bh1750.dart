@@ -54,9 +54,10 @@ class BH1750 {
   }
 
   Future<double> getRaw() async {
+    final int readMode = mode;
     List<int> vals = await getVals(2);
     if (vals.length == 2 && vals[0] >= 0 && vals[1] >= 0) {
-      return luxFromCounts((vals[0] << 8) | vals[1], mode);
+      return luxFromCounts((vals[0] << 8) | vals[1], readMode);
     } else {
       return 0.0;
     }
