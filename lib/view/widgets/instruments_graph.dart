@@ -59,7 +59,7 @@ class InstrumentsGraph extends StatelessWidget {
           ),
         ],
       ),
-      child: _buildChart(screenWidth),
+      child: _buildChart(context, screenWidth),
     );
   }
 
@@ -90,10 +90,34 @@ class InstrumentsGraph extends StatelessWidget {
     );
   }
 
-  Widget _buildChart(double screenWidth) {
+  double _leftReservedSize(BuildContext context, TextStyle labelStyle) {
+    final style = DefaultTextStyle.of(context).style.merge(labelStyle);
+    final textScaler = MediaQuery.textScalerOf(context);
+    double reservedSize = 22;
+    for (final value in [minY, maxY]) {
+      if (!value.isFinite) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: value.toInt().toString(), style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      )..layout();
+      if (painter.width + 4 > reservedSize) {
+        reservedSize = (painter.width + 4).ceilToDouble();
+      }
+      painter.dispose();
+    }
+    return reservedSize;
+  }
+
+  Widget _buildChart(BuildContext context, double screenWidth) {
     final appLocalizations = getIt.get<AppLocalizations>();
     final axisNameFontSize = screenWidth < 400 ? 10.0 : 11.0;
     final labelFontSize = screenWidth < 400 ? 8.0 : 9.0;
+    final leftLabelStyle = TextStyle(
+      color: chartTextColor,
+      fontSize: labelFontSize,
+      fontWeight: FontWeight.bold,
+    );
     final rightReservedSize = rightTitlesWidget != null ? 28.0 : 0.0;
     final rightAxisNameSize = rightAxisLabel != null ? 16.0 : 0.0;
 
@@ -161,7 +185,7 @@ class InstrumentsGraph extends StatelessWidget {
                   ),
                 ),
                 sideTitles: SideTitles(
-                  reservedSize: 22,
+                  reservedSize: _leftReservedSize(context, leftLabelStyle),
                   showTitles: true,
                   interval: yInterval,
                   getTitlesWidget: (value, meta) {
@@ -171,11 +195,7 @@ class InstrumentsGraph extends StatelessWidget {
                       space: 2,
                       child: Text(
                         value.toInt().toString(),
-                        style: TextStyle(
-                          color: chartTextColor,
-                          fontSize: labelFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: leftLabelStyle,
                       ),
                     );
                   },
