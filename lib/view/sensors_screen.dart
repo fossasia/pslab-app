@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'package:pslab/communication/peripherals/i2c.dart';
+import 'package:pslab/communication/sensors/sensor_identification.dart';
 import 'package:pslab/others/logger_service.dart';
 import 'package:pslab/view/sht21_screen.dart';
 import 'package:pslab/view/bmp180_screen.dart';
@@ -47,108 +48,13 @@ class _SensorsScreenState extends State<SensorsScreen> {
       I2C i2c =
           I2C(boardProvider.scienceLabCommon.getScienceLab().mPacketHandler);
 
-      List<int> scannedAddresses = await i2c.scan(null);
-
-      final Map<int, List<String>> knownSensors = {
-        13: ['HMC5883L'], // QMC5883L
-        30: ['HMC5883L'], // Original HMC5883L
-        44: ['HMC5883L'], // QMC5883P
-        41: ['VL53L0X'],
-        64: ['SHT21'],
-        72: ['ADS1115'],
-        87: ['MAX30102'],
-        119: ['BMP180'],
-      };
-
-      List<String> actualDetectedSensors = [];
-      Map<String, String> actualSensorAddresses = {};
-
-      for (int address in scannedAddresses) {
-        if (address == 104 || address == 105) {
-          try {
-            int deviceId = await i2c.readByte(address, 0x75);
-            String hexAddress = '0x${address.toRadixString(16).toUpperCase()}';
-
-            if (deviceId == 104) {
-              actualDetectedSensors.add('MPU6050');
-              actualSensorAddresses['MPU6050'] = hexAddress;
-            } else if (deviceId == 112 || deviceId == 113 || deviceId == 115) {
-              actualDetectedSensors.add('MPU925X');
-              actualSensorAddresses['MPU925X'] = hexAddress;
-            } else {
-              logger.w('Unknown MPU device ID $deviceId at address $address');
-            }
-          } catch (e) {
-            logger.e('Failed to read MPU ID at address $address: $e');
-          }
-        } else if (address == 57) {
-          bool foundSpecific = false;
-          try {
-            int apdsId = await i2c.readByte(57, 0x92);
-            if (apdsId == 171) {
-              actualDetectedSensors.add('APDS9960');
-              actualSensorAddresses['APDS9960'] = '0x39';
-              foundSpecific = true;
-            }
-          } catch (e) {
-            logger.e('Failed to read APDS9960 ID at address 57: $e');
-          }
-
-          if (!foundSpecific) {
-            try {
-              int tslId = await i2c.readByte(57, 0x8A);
-              if ((tslId & 0xF0) == 0x50) {
-                actualDetectedSensors.add('TSL2561');
-                actualSensorAddresses['TSL2561'] = '0x39';
-                foundSpecific = true;
-              }
-            } catch (e) {
-              logger.e('Failed to read TSL2561 ID at address 57: $e');
-            }
-          }
-
-          if (!foundSpecific) {
-            actualDetectedSensors.add('TSL2561');
-            actualSensorAddresses['TSL2561'] = '0x39';
-            actualDetectedSensors.add('APDS9960');
-            actualSensorAddresses['APDS9960'] = '0x39';
-          }
-        } else if (address == 90) {
-          bool foundSpecific = false;
-          try {
-            int ccsId = await i2c.readByte(90, 0x20);
-            if (ccsId == 129) {
-              actualDetectedSensors.add('CCS811');
-              actualSensorAddresses['CCS811'] = '0x5A';
-              foundSpecific = true;
-            }
-          } catch (e) {
-            logger.e('Failed to read CCS811 ID at address 90: $e');
-          }
-
-          if (!foundSpecific) {
-            actualDetectedSensors.add('MLX90614');
-            actualSensorAddresses['MLX90614'] = '0x5A';
-            actualDetectedSensors.add('CCS811');
-            actualSensorAddresses['CCS811'] = '0x5A';
-          }
-        } else if (knownSensors.containsKey(address)) {
-          for (String sensorName in knownSensors[address]!) {
-            actualDetectedSensors.add(sensorName);
-            actualSensorAddresses[sensorName] =
-                '0x${address.toRadixString(16).toUpperCase()}';
-          }
-        } else {
-          logger.i(
-              "Detected unknown sensor with address 0x${address.toRadixString(16).toUpperCase()} ($address)");
-        }
-      }
+      final result = await scanSensors(i2c);
 
       if (mounted) {
         setState(() {
           _hasScanned = true;
-          _detectedSensors = actualDetectedSensors;
-          _sensorAddresses = actualSensorAddresses;
+          _detectedSensors = result.names;
+          _sensorAddresses = result.addresses;
         });
       }
     } catch (e) {
