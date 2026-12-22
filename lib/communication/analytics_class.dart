@@ -2,7 +2,39 @@ import 'dart:math';
 
 import 'package:data/data.dart';
 
+class SpectrumBin {
+  const SpectrumBin({required this.frequency, required this.magnitude});
+
+  final double frequency;
+  final double magnitude;
+}
+
 class AnalyticsClass {
+  List<SpectrumBin> frequencySpectrum(
+    List<double> samples, {
+    required double samplingRate,
+  }) {
+    if (!samplingRate.isFinite || samplingRate <= 0) {
+      throw ArgumentError.value(samplingRate, 'samplingRate');
+    }
+    if (samples.length < 2) return [];
+
+    final length = samples.length;
+    final transformed = fft(samples.map((sample) => Complex(sample)).toList());
+    final binCount = transformed.length ~/ 2 + 1;
+
+    return List.generate(binCount, (index) {
+      double magnitude = transformed[index].abs() / length;
+      final isNyquist = transformed.length.isEven && index == length ~/ 2;
+      if (index != 0 && !isNyquist) magnitude *= 2;
+
+      return SpectrumBin(
+        frequency: index * samplingRate / transformed.length,
+        magnitude: magnitude,
+      );
+    });
+  }
+
   //---------------------------- Sine Fit ---------------------------------//
   /// Returns [amplitude, frequency in Hz, offset, phase in degrees] of the sine
   /// wave that fits [yReal] best, where [xReal] is in microseconds and evenly

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:core';
 import 'dart:math';
 
-import 'package:data/data.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
@@ -491,6 +490,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
       List<List<String>> yDataString = [];
       List<String> xDataString = [];
       _maxAmp = 0;
+      _maxFreq = 0;
 
       OscilloscopeInterface? activeScope =
           _boardState.activeBoard?.oscilloscope;
@@ -621,18 +621,15 @@ class OscilloscopeStateProvider extends ChangeNotifier {
           xDataString = List.filled(n, '');
           yDataString.add(List.filled(n, ''));
 
-          List<Complex> fftOut = [];
-          if (isFourierTransformSelected) {
-            List<Complex> yComplex =
-                List.filled(yData.length, const Complex(0));
-            for (int j = 0; j < yData.length; j++) {
-              yComplex[j] = Complex(yData[j]);
-            }
-            fftOut = fft(yComplex);
+          final spectrum = isFourierTransformSelected
+              ? _analyticsClass.frequencySpectrum(
+                  yData,
+                  samplingRate: 1e6 / timeGap,
+                )
+              : <SpectrumBin>[];
+          if (spectrum.isNotEmpty) {
+            _maxFreq = max(_maxFreq, spectrum.last.frequency);
           }
-
-          double factor = samples * timeGap * 1e-3;
-          _maxFreq = (n / 2 - 1) / factor;
           double mA = 0;
 
           int startIndex = 0;
@@ -660,13 +657,15 @@ class OscilloscopeStateProvider extends ChangeNotifier {
               entries[i].add(FlSpot(relativeTime + xOffsets[channels[i]]!,
                   yData[j] + yOffsets[channels[i]]!));
             } else {
-              if (j < n / 2) {
-                double y = fftOut[j].abs() / samples;
-                if (y > mA) mA = y;
-                entries[i].add(FlSpot(j / factor, y));
-              }
               xDataString[j] = xData[j].toString();
               yDataString[i][j] = yData[j].toString();
+            }
+          }
+
+          if (isFourierTransformSelected) {
+            for (final bin in spectrum) {
+              mA = max(mA, bin.magnitude);
+              entries[i].add(FlSpot(bin.frequency, bin.magnitude));
             }
           }
 
@@ -764,18 +763,15 @@ class OscilloscopeStateProvider extends ChangeNotifier {
           return t / ((timebase == 875) ? 1 : 1000);
         });
 
-        List<Complex> fftOut = [];
-        if (isFourierTransformSelected) {
-          List<Complex> yComplex =
-              List.filled(buffer.length, const Complex(0), growable: true);
-          for (int j = 0; j < buffer.length; j++) {
-            yComplex[j] = Complex(buffer[j] * 3);
-          }
-          fftOut = fft(yComplex);
+        final spectrum = isFourierTransformSelected
+            ? _analyticsClass.frequencySpectrum(
+                buffer.map((sample) => sample * 20).toList(),
+                samplingRate: AudioJack.samplingRate.toDouble(),
+              )
+            : <SpectrumBin>[];
+        if (spectrum.isNotEmpty) {
+          _maxFreq = max(_maxFreq, spectrum.last.frequency);
         }
-
-        double factor = buffer.length * timeGap * 1e-3;
-        _maxFreq = (n / 2 - 1) / factor;
         double mA = 0;
 
         int micStartIndex = 0;
@@ -820,25 +816,19 @@ class OscilloscopeStateProvider extends ChangeNotifier {
           }
         }
 
-        for (int i = micStartIndex; i < n; i += 4) {
-          double audioValue = buffer[i] * 20;
-
-          if (!isFourierTransformSelected) {
+        if (isFourierTransformSelected) {
+          for (final bin in spectrum) {
+            mA = max(mA, bin.magnitude);
+            entries.last.add(FlSpot(bin.frequency, bin.magnitude));
+          }
+        } else {
+          for (int i = micStartIndex; i < n; i += 4) {
+            double audioValue = buffer[i] * 20;
             entries.last.add(FlSpot(
                 micXData[i] - micTimeShift - xOffsets['MIC']!,
                 audioValue + yOffsets['MIC']!));
-          } else {
-            if (i < n / 2) {
-              double y = fftOut[i].abs() / samples;
-              if (y > mA) mA = y;
-
-              double frequency = i / factor;
-              entries.last.add(FlSpot(frequency, 0));
-              entries.last.add(FlSpot(frequency, y));
-              entries.last.add(FlSpot(frequency, 0));
-            }
+            yDataString.last[i] = audioValue.toString();
           }
-          yDataString.last[i] = audioValue.toString();
         }
         if (mA > _maxAmp) _maxAmp = mA;
       }
@@ -896,6 +886,12 @@ class OscilloscopeStateProvider extends ChangeNotifier {
       dataEntriesCurveFit = List.from(curveFitEntries);
       dataParamsChannels = List.from(paramsChannels);
 
+      if (isFourierTransformSelected) {
+        oscilloscopeAxesScale.setYAxisScaleMax((_maxAmp > 0) ? _maxAmp : 1.0);
+        oscilloscopeAxesScale.setYAxisScaleMin(0);
+        oscilloscopeAxesScale.setXAxisScale(_maxFreq > 0 ? _maxFreq : 1);
+      }
+
       if (_isRecording) {
         final now = DateTime.now();
         final dateFormat = DateFormat('yyyy-MM-dd HH:mm:ss.SSS');
@@ -926,11 +922,6 @@ class OscilloscopeStateProvider extends ChangeNotifier {
         );
       }
 
-      if (isFourierTransformSelected) {
-        oscilloscopeAxesScale.setYAxisScaleMax((_maxAmp > 0) ? _maxAmp : 1.0);
-        oscilloscopeAxesScale.setYAxisScaleMin(0);
-        oscilloscopeAxesScale.setXAxisScale(_maxFreq * 1000);
-      }
       notifyListeners();
     } catch (e) {
       logger.e("ERROR IN CAPTURE TASK: $e");
