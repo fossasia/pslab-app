@@ -534,8 +534,8 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
       if (channelNumber < modes.length) {
         modes[channelNumber] = digitalChannel.mode;
       }
-      await _scienceLab.startTwoChannelLA(
-          ['LA1', 'LA2'], modes, 67, null, null, null);
+      await _scienceLab
+          .startTwoChannelLA(['LA1', 'LA2'], modes, 67, null, null, null);
       await Future.delayed(const Duration(seconds: 1));
       LinkedHashMap<String, int>? data = await _scienceLab.getLAInitialStates();
       await Future.delayed(const Duration(seconds: 1));
