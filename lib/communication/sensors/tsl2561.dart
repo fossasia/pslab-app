@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:pslab/communication/peripherals/i2c.dart';
 import 'package:pslab/communication/science_lab.dart';
 import 'package:pslab/others/logger_service.dart';
@@ -103,6 +105,47 @@ class TSL2561 {
     await i2c.write(_address!, [_gain | _timing], commandBit | registerTiming);
   }
 
+  /// Converts the raw channel counts to lux with the empirical formula from
+  /// the TSL2561 datasheet (T, FN and CL packages).
+  ///
+  /// The formula assumes the nominal 402 ms integration time and 16x gain,
+  /// so the counts are scaled to those settings first.
+  static double calculateLux(int ch0, int ch1,
+      {required int gain, required int timing}) {
+    if (ch0 <= 0) return 0.0;
+
+    double scale;
+    switch (timing) {
+      case integrationTime13Ms:
+        scale = 322 / 11;
+        break;
+      case integrationTime101Ms:
+        scale = 322 / 81;
+        break;
+      default:
+        scale = 1.0;
+    }
+    if (gain != gain16X) scale *= 16;
+
+    final double c0 = ch0 * scale;
+    final double c1 = ch1 * scale;
+    final double ratio = ch1 / ch0;
+
+    double lux;
+    if (ratio <= 0.50) {
+      lux = 0.0304 * c0 - 0.062 * c0 * pow(ratio, 1.4);
+    } else if (ratio <= 0.61) {
+      lux = 0.0224 * c0 - 0.031 * c1;
+    } else if (ratio <= 0.80) {
+      lux = 0.0128 * c0 - 0.0153 * c1;
+    } else if (ratio <= 1.30) {
+      lux = 0.00146 * c0 - 0.00112 * c1;
+    } else {
+      lux = 0.0;
+    }
+    return lux < 0 ? 0.0 : lux;
+  }
+
   Future<Map<String, double>> getRawData() async {
     if (_address == null) throw Exception("Sensor not initialized");
 
@@ -124,6 +167,7 @@ class TSL2561 {
           'full': fullSpectrum,
           'infrared': infrared,
           'visible': visible,
+          'lux': calculateLux(fullInt, infraInt, gain: _gain, timing: _timing),
         };
       } else {
         throw Exception("Incomplete data received from TSL2561");
