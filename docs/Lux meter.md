@@ -34,10 +34,10 @@ The layout of the oscilloscope graphical user interface contains two main parts.
 In the lux meter there are two views that you can navigate to using a bottom navigation bar. 
 
 ### Data
-Data view is to display the light value read from either the built-in sensor or I2C connected lux sensor. This view consist with a value guage, chart plot and a statistic panel. Statistics shows the maximum, minimum and average lux values.
+Data view is to display the light value read from either the built-in sensor or I2C connected lux sensor. This view consist with a value gauge, chart plot and a statistic panel. Statistics shows the maximum, minimum and average lux values.
 
 ### Configure
-Configure view is used to control the lux meter by changing variuos parameters.
+Configure view is used to control the lux meter by changing various parameters.
 1. Select sensor
     - Used to select between sensors built-in, BH-1750 and TSL-2561
 2. Gain range
@@ -49,7 +49,7 @@ Configure view is used to control the lux meter by changing variuos parameters.
 
 ## How to Use
 
-The default sensor for the lux meter is the built-in sensor. If the android device contains the ambient light sensor, immediatly the data can be observed throught the data view. 
+The default sensor for the lux meter is the built-in sensor. If the android device contains the ambient light sensor, immediately the data can be observed through the data view. 
 When using a I2C connected lux sensor, the pin configuration for the sensor is as follows.
 
 Pin in sensor | Pin in PSLab
