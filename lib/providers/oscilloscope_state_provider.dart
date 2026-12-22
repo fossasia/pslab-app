@@ -886,6 +886,12 @@ class OscilloscopeStateProvider extends ChangeNotifier {
       dataEntriesCurveFit = List.from(curveFitEntries);
       dataParamsChannels = List.from(paramsChannels);
 
+      if (isFourierTransformSelected) {
+        oscilloscopeAxesScale.setYAxisScaleMax((_maxAmp > 0) ? _maxAmp : 1.0);
+        oscilloscopeAxesScale.setYAxisScaleMin(0);
+        oscilloscopeAxesScale.setXAxisScale(_maxFreq > 0 ? _maxFreq : 1);
+      }
+
       if (_isRecording) {
         final now = DateTime.now();
         final dateFormat = DateFormat('yyyy-MM-dd HH:mm:ss.SSS');
@@ -916,11 +922,6 @@ class OscilloscopeStateProvider extends ChangeNotifier {
         );
       }
 
-      if (isFourierTransformSelected) {
-        oscilloscopeAxesScale.setYAxisScaleMax((_maxAmp > 0) ? _maxAmp : 1.0);
-        oscilloscopeAxesScale.setYAxisScaleMin(0);
-        oscilloscopeAxesScale.setXAxisScale(_maxFreq > 0 ? _maxFreq : 1);
-      }
       notifyListeners();
     } catch (e) {
       logger.e("ERROR IN CAPTURE TASK: $e");
