@@ -270,7 +270,7 @@ class LuxMeterStateProvider extends ChangeNotifier {
           final rawData = await _tsl2561?.getRawData();
 
           if (rawData != null) {
-            _currentLux = rawData['visible'] ?? 0.0;
+            _currentLux = rawData['lux'] ?? 0.0;
             _sensorAvailable = true;
             _currentTime =
                 (DateTime.now().millisecondsSinceEpoch / 1000.0) - _startTime;
