@@ -18,6 +18,7 @@ class BH1750 {
     "4000mLx"
   ];
   int gain = 0;
+  int mode = res500mLx;
   static final List<double> scaling = [2, 1, 0.25];
 
   static const int numPlots = 1;
@@ -30,14 +31,22 @@ class BH1750 {
   }
 
   void init() {
-    i2c.writeBulk(address, [res500mLx]);
+    mode = res500mLx;
+    i2c.writeBulk(address, [mode]);
   }
 
   void setRange(String g) {
     int gainIndex = gainLiteralChoices.indexOf(g);
     if (gainIndex >= 0) {
-      i2c.writeBulk(address, [gainChoices[gainIndex]]);
+      mode = gainChoices[gainIndex];
+      i2c.writeBulk(address, [mode]);
     }
+  }
+
+  // H-resolution mode 2 counts in steps of 0.5 lx, so its counts are halved.
+  static double luxFromCounts(int counts, int mode) {
+    double lux = counts / 1.2;
+    return mode == res500mLx ? lux / 2 : lux;
   }
 
   Future<List<int>> getVals(int numBytes) async {
@@ -47,7 +56,7 @@ class BH1750 {
   Future<double> getRaw() async {
     List<int> vals = await getVals(2);
     if (vals.length == 2 && vals[0] >= 0 && vals[1] >= 0) {
-      return ((vals[0] << 8) | vals[1]) / 1.2;
+      return luxFromCounts((vals[0] << 8) | vals[1], mode);
     } else {
       return 0.0;
     }
