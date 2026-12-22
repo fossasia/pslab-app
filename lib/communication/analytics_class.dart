@@ -21,15 +21,15 @@ class AnalyticsClass {
 
     final length = samples.length;
     final transformed = fft(samples.map((sample) => Complex(sample)).toList());
-    final binCount = length ~/ 2 + 1;
+    final binCount = transformed.length ~/ 2 + 1;
 
     return List.generate(binCount, (index) {
       double magnitude = transformed[index].abs() / length;
-      final isNyquist = length.isEven && index == length ~/ 2;
+      final isNyquist = transformed.length.isEven && index == length ~/ 2;
       if (index != 0 && !isNyquist) magnitude *= 2;
 
       return SpectrumBin(
-        frequency: index * samplingRate / length,
+        frequency: index * samplingRate / transformed.length,
         magnitude: magnitude,
       );
     });
