@@ -361,7 +361,9 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
 
     final data = await _dataService.readDataFromFile(file);
     if (mounted) {
-      if (instrumentName.toLowerCase() == 'robotic arm') {
+      final name = instrumentName.toLowerCase();
+      if (name == 'robotic arm' ||
+          name == appLocalizations.roboticArmTitle.toLowerCase()) {
         Navigator.push(
           context,
           MaterialPageRoute(

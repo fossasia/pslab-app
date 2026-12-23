@@ -5,14 +5,10 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/locator.dart';
 
 class PlaybackSummaryDialog extends StatefulWidget {
-  final int frequency;
-  final int maxAngle;
-  final Map<String, dynamic> Function(int servoIndex, int maxAngle) getSummary;
+  final Map<String, dynamic> Function(int servoIndex) getSummary;
 
   const PlaybackSummaryDialog({
     super.key,
-    required this.frequency,
-    required this.maxAngle,
     required this.getSummary,
   });
 
@@ -25,7 +21,7 @@ class _PlaybackSummaryDialogState extends State<PlaybackSummaryDialog> {
   AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
   @override
   Widget build(BuildContext context) {
-    final data = widget.getSummary(selectedServo, widget.maxAngle);
+    final data = widget.getSummary(selectedServo);
 
     final List<FlSpot> pwmSpots = data['spots'];
     final double avgDuty = data['avgDuty'];
