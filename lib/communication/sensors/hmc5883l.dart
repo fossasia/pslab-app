@@ -47,6 +47,8 @@ class HMC5883L {
 
     try {
       await i2c.write(44, [0x05], 0x29);
+      // Range is in CONTROL2 (bits 3:2); 0x08 selects +-8 G (3750 LSB/G).
+      await i2c.write(44, [0x08], 0x0B);
       await i2c.write(44, [0x01], 0x0A);
     } catch (_) {}
 
@@ -80,7 +82,7 @@ class HMC5883L {
         int x = _convertBytesToInt(data[1], data[0]);
         int y = _convertBytesToInt(data[3], data[2]);
         int z = _convertBytesToInt(data[5], data[4]);
-        return [x / 3000.0, y / 3000.0, z / 3000.0];
+        return [x / 3750.0, y / 3750.0, z / 3750.0];
       }
 
       return [0.0, 0.0, 0.0];
