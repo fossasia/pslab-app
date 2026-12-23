@@ -469,8 +469,8 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
         singleChannelFallingEdges(xData, yData);
         break;
       case "EVERY RISING EDGE":
-        singleChannelRisingEdges(xData, yData);
-        break;
+      // The board records only every fourth rising edge in this mode,
+      // so each captured edge is plotted.
       case "EVERY FOURTH RISING EDGE":
         singleChannelRisingEdges(xData, yData);
         break;
