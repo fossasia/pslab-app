@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:pslab/l10n/app_localizations.dart';
 import 'package:pslab/others/logger_service.dart';
@@ -61,6 +64,25 @@ class _HomeScreenState extends State<ConnectDeviceScreen> {
   }
 
   Future<void> _connectWifi(BoardStateProvider provider) async {
+    // Check and request runtime permission on Android.
+    if (Platform.isAndroid) {
+      final status = await Permission.accessLocalNetwork.request();
+
+      if (status.isPermanentlyDenied) {
+        // The user opted not to grant permission and checked "Don't ask again".
+        // In a real app, show an explanation dialog before calling openAppSettings().
+        debugPrint(
+            'Permission permanently denied. Please enable it in settings.');
+        return;
+      }
+
+      if (!status.isGranted) {
+        // Handle the case where the user denied permission.
+        debugPrint('Local network permission was denied.');
+        return;
+      }
+    }
+
     provider.setWifiHost("192.168.4.1");
 
     setState(() {
