@@ -720,7 +720,7 @@
     "pin_pv3_name": "PV3",
     "pin_pv3_desc": "Programmable Voltage Source (0-3 V)",
     "pin_pv2_name": "PV2",
-    "pin_pv2_desc": "Programmable Voltage Source (+3.3V)",
+    "pin_pv2_desc": "Programmable Voltage Source (± 3.3 V)",
     "pin_pv1_name": "PV1",
     "pin_pv1_desc": "Programmable Voltage Source (± 5.0 V)",
     "pin_si1_name": "SI1",
