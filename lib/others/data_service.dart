@@ -70,7 +70,8 @@ class DataService {
   }
 
   Future<File?> saveDataFile(String instrumentName, String fileName,
-      List<List<dynamic>> data, String format) async {
+      List<List<dynamic>> data, String format,
+      {bool preserveExisting = false}) async {
     try {
       if (data.length <= 1) {
         logger.w('${appLocalizations.noDataRecorded} $fileName');
@@ -88,8 +89,6 @@ class DataService {
             fileName.endsWith('.$ext') ? fileName : '$fileName.$ext';
       }
 
-      final file = File('${directory.path}/$finalFileName');
-
       String fileContent;
       String upperFormat = format.toUpperCase();
       if (upperFormat == 'JSON') {
@@ -102,7 +101,21 @@ class DataService {
         fileContent = codec.encode(data);
       }
 
-      await file.writeAsString(fileContent);
+      final file = preserveExisting
+          ? await _reserveUnusedFile(directory, finalFileName, ext)
+          : File('${directory.path}/$finalFileName');
+      try {
+        await file.writeAsString(fileContent);
+      } on FileSystemException {
+        if (preserveExisting) {
+          try {
+            await file.delete();
+          } on FileSystemException catch (error) {
+            logger.w('Could not remove incomplete import: $error');
+          }
+        }
+        rethrow;
+      }
       logger.i('${appLocalizations.csvFileSaved}: ${file.path}');
 
       if (Platform.isAndroid) {
@@ -146,6 +159,20 @@ class DataService {
     } catch (e) {
       logger.e('${appLocalizations.csvSavingError}: $e');
       return null;
+    }
+  }
+
+  Future<File> _reserveUnusedFile(
+      Directory directory, String fileName, String extension) async {
+    final stem = fileName.substring(0, fileName.length - extension.length - 1);
+    for (var index = 1;; index++) {
+      final name = index == 1 ? fileName : '$stem ($index).$extension';
+      final file = File('${directory.path}/$name');
+      try {
+        return await file.create(exclusive: true);
+      } on PathExistsException {
+        // Another file already owns this name, so try the next suffix.
+      }
     }
   }
 
