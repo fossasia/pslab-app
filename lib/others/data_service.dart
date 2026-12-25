@@ -36,7 +36,8 @@ class RenameFileResult {
 }
 
 class DataService {
-  static Future<void> _renameQueue = Future<void>.value();
+  static Future<void> _fileNameQueue = Future<void>.value();
+  static const _maxFileNameBytes = 255;
   AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
 
   bool _isSupportedFormat(String path) {
@@ -88,8 +89,6 @@ class DataService {
             fileName.endsWith('.$ext') ? fileName : '$fileName.$ext';
       }
 
-      final file = File('${directory.path}/$finalFileName');
-
       String fileContent;
       String upperFormat = format.toUpperCase();
       if (upperFormat == 'JSON') {
@@ -102,7 +101,21 @@ class DataService {
         fileContent = codec.encode(data);
       }
 
-      await file.writeAsString(fileContent);
+      final staging = await directory.createTemp('.pslab-save-');
+      final File file;
+      try {
+        final stagedFile = File('${staging.path}/capture.tmp');
+        await stagedFile.writeAsString(fileContent);
+        file = await _serializeFileNameChange(
+          () => _publishUnusedFile(stagedFile, directory, finalFileName, ext),
+        );
+      } finally {
+        try {
+          await staging.delete(recursive: true);
+        } on FileSystemException catch (error) {
+          logger.w('Could not remove temporary capture: $error');
+        }
+      }
       logger.i('${appLocalizations.csvFileSaved}: ${file.path}');
 
       if (Platform.isAndroid) {
@@ -147,6 +160,33 @@ class DataService {
       logger.e('${appLocalizations.csvSavingError}: $e');
       return null;
     }
+  }
+
+  Future<File> _publishUnusedFile(File stagedFile, Directory directory,
+      String fileName, String extension) async {
+    final stem = fileName.substring(0, fileName.length - extension.length - 1);
+    for (var index = 1;; index++) {
+      final name =
+          index == 1 ? fileName : _withCollisionSuffix(stem, index, extension);
+      final destination = '${directory.path}/$name';
+      final type = await FileSystemEntity.type(destination, followLinks: false);
+      if (type == FileSystemEntityType.notFound) {
+        return stagedFile.rename(destination);
+      }
+    }
+  }
+
+  String _withCollisionSuffix(String stem, int index, String extension) {
+    final suffix = ' ($index).$extension';
+    var budget = _maxFileNameBytes - utf8.encode(suffix).length;
+    final shortened = StringBuffer();
+    for (final rune in stem.runes) {
+      final character = String.fromCharCode(rune);
+      budget -= utf8.encode(character).length;
+      if (budget < 0) break;
+      shortened.write(character);
+    }
+    return '$shortened$suffix';
   }
 
   Future<List<FileSystemEntity>> getSavedFiles(String instrumentName) async {
@@ -198,11 +238,11 @@ class DataService {
     }
   }
 
-  // Serializes renames within this Dart isolate only; pure dart:io File.rename()
-  // does not provide portable atomic no-replace protection across processes.
-  Future<T> _serializeRename<T>(Future<T> Function() action) {
+  // Coordinate filename checks and renames across app saves and renames in this
+  // isolate. dart:io does not provide an atomic no-replace rename across processes.
+  Future<T> _serializeFileNameChange<T>(Future<T> Function() action) {
     final completer = Completer<T>();
-    _renameQueue = _renameQueue.then((_) async {
+    _fileNameQueue = _fileNameQueue.then((_) async {
       try {
         completer.complete(await action());
       } catch (e, st) {
@@ -219,7 +259,7 @@ class DataService {
 
   Future<RenameFileResult> renameFileWithResult(
       String filePath, String newBaseName) {
-    return _serializeRename(() async {
+    return _serializeFileNameChange(() async {
       try {
         final file = File(filePath);
         if (!await file.exists()) {

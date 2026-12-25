@@ -513,14 +513,21 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
         newName = newName.substring(0, extIndex);
       }
 
-      await _dataService.saveDataFile(instrumentName, newName, data, format);
-
-      await _loadFiles();
+      final savedFile = await _dataService.saveDataFile(
+        instrumentName,
+        newName,
+        data,
+        format,
+      );
+      if (!mounted) return;
+      if (savedFile != null) await _loadFiles();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Successfully imported into $instrumentName',
+            savedFile == null
+                ? appLocalizations.logImportSaveError
+                : '${appLocalizations.fileSaved}: ${savedFile.uri.pathSegments.last}',
             style: TextStyle(color: snackBarContentColor),
           ),
           backgroundColor: snackBarBackgroundColor,
