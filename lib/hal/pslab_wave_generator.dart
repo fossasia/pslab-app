@@ -43,14 +43,15 @@ class PSLabWaveGenerator implements WaveGeneratorInterface {
     required double phase4,
     required double duty4,
   }) async {
+    // The phases come in degrees, sqrPWM wants a fraction of one period.
     await scienceLab.sqrPWM(
       freq,
       duty1,
-      phase2,
+      phase2 / 360,
       duty2,
-      phase3,
+      phase3 / 360,
       duty3,
-      phase4,
+      phase4 / 360,
       duty4,
       false,
     );
