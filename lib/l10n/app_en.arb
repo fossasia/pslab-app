@@ -769,7 +769,7 @@
     "startRecording": "Start Recording",
     "stopRecording": "Stop Recording",
     "gasSensorGuideIntro": "The MQ-135 is a broad-spectrum semiconductor gas sensor. It utilizes a Tin Dioxide (SnO2) sensitive layer whose electrical conductivity changes when exposed to clean air versus air polluted with target gases.",
-    "gasSensorGuideDetail": "The Mathematical Formula:\nThe sensor does not read gases individually. Instead, any detectable gas causes the sensor's internal resistance (Rs) to drop relative to its baseline resistance in fresh air (R0).\n\nppm = a * (Rs / R0)^b\n\nWhere 'a' represents the scaling multiplier and 'b' represents the curve slope. By altering these coefficients based on the manufacturer's datasheet curves, the app can calculate estimations for different gases:\n• Carbon Dioxide (CO2): a ≈ 110.5, b ≈ -2.86\n• Ammonia (NH3): a ≈ 102.2, b ≈ -2.47\n• Alcohol / Ethanol: a ≈ 75.4, b ≈ -3.12",
+    "gasSensorGuideDetail": "The Mathematical Formula:\nThe sensor does not read gases individually. Instead, any detectable gas causes the sensor's internal resistance (Rs) to drop relative to its baseline resistance in fresh air (R0).\n\nppm = a * (Rs / R0)^b\n\nWhere 'a' represents the scaling multiplier and 'b' represents the curve slope. By altering these coefficients based on the manufacturer's datasheet curves, the app can calculate estimations for different gases:\n• Carbon Dioxide (CO2): a ≈ 110.5, b ≈ -2.86\n• Ammonia (NH3): a ≈ 102.2, b ≈ -2.47\n• Alcohol / Ethanol: a ≈ 77.3, b ≈ -3.18",
     "gasSensorGuideConnectLabel": "How to connect:",
     "gasSensorGuideConnectStep1": "1. Connect the PSLab +5V pin to the sensor's VCC pin.",
     "gasSensorGuideConnectStep2": "2. Connect the PSLab GND pin to the sensor's GND pin.",
