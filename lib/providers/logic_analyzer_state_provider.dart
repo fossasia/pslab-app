@@ -365,49 +365,55 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   }
 
   void singleChannelEveryEdge(List<double> xData, List<double> yData) {
-    tempInput = [];
-    List<double> temp = List.filled(xData.length, 0);
-    List<double> yAxis = List.filled(yData.length, 0);
+    tempInput = everyEdgeSpots(xData, yData, 2.0 * currentChannel);
+    setDataSet();
+  }
 
-    for (int i = 0; i < xData.length; i++) {
-      temp[i] = xData[i];
-      yAxis[i] = yData[i];
-    }
-
+  /// Step plot of an Every Edge channel, raised by [offset].
+  ///
+  /// [xData] and [yData] hold the level before and after each edge at the
+  /// edge time, as DigitalChannel.generateAxes builds them.
+  static List<FlSpot> everyEdgeSpots(
+      List<double> xData, List<double> yData, double offset) {
+    final spots = <FlSpot>[];
     List<double> xaxis = [];
     List<double> yaxis = [];
-    xaxis.add(temp[0]);
-    yaxis.add(yAxis[0]);
+    xaxis.add(xData[0]);
+    yaxis.add(yData[0]);
 
     for (int i = 1; i < xData.length; i++) {
-      if (temp[i] != temp[i - 1]) {
-        xaxis.add(temp[i]);
-        yaxis.add(yAxis[i]);
+      if (xData[i] != xData[i - 1]) {
+        xaxis.add(xData[i]);
+        yaxis.add(yData[i]);
       }
     }
 
     if (yaxis.length > 1) {
       if (yaxis[1] == yaxis[0]) {
-        tempInput.add(FlSpot(xaxis[0], (yaxis[0] + 2 * currentChannel)));
+        spots.add(FlSpot(xaxis[0], (yaxis[0] + offset)));
       } else {
-        tempInput.add(FlSpot(xaxis[0], (yaxis[0] + 2 * currentChannel)));
-        tempInput.add(FlSpot(xaxis[0], (yaxis[1] + 2 * currentChannel)));
+        spots.add(FlSpot(xaxis[0], (yaxis[0] + offset)));
+        spots.add(FlSpot(xaxis[0], (yaxis[1] + offset)));
       }
       for (int i = 1; i < xaxis.length - 1; i++) {
         if (yaxis[i] == yaxis[i + 1]) {
-          tempInput.add(FlSpot(xaxis[i], (yaxis[i] + 2 * currentChannel)));
+          spots.add(FlSpot(xaxis[i], (yaxis[i] + offset)));
         } else {
-          tempInput.add(FlSpot(xaxis[i], (yaxis[i] + 2 * currentChannel)));
-          tempInput.add(FlSpot(xaxis[i], (yaxis[i + 1] + 2 * currentChannel)));
+          spots.add(FlSpot(xaxis[i], (yaxis[i] + offset)));
+          spots.add(FlSpot(xaxis[i], (yaxis[i + 1] + offset)));
         }
       }
-      tempInput.add(FlSpot(xaxis[xaxis.length - 1],
-          (yaxis[xaxis.length - 1] + 2 * currentChannel)));
+      spots.add(
+          FlSpot(xaxis[xaxis.length - 1], (yaxis[xaxis.length - 1] + offset)));
     } else {
-      tempInput.add(FlSpot(xaxis[0], (yaxis[0] + 2 * currentChannel)));
+      spots.add(FlSpot(xaxis[0], (yaxis[0] + offset)));
     }
-
-    setDataSet();
+    // Only the first point at each time is kept above, so add the level
+    // after the last edge.
+    if (yData.last != yaxis.last) {
+      spots.add(FlSpot(xaxis.last, yData.last + offset));
+    }
+    return spots;
   }
 
   void singleChannelFourthRisingEdge(List<double> xData) {
