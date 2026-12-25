@@ -518,7 +518,6 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
         newName,
         data,
         format,
-        preserveExisting: true,
       );
       if (!mounted) return;
       if (savedFile != null) await _loadFiles();
