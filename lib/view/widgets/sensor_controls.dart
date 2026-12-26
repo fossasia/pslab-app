@@ -37,13 +37,16 @@ class SensorControlsWidget extends StatefulWidget {
   State<SensorControlsWidget> createState() => _SensorControlsWidgetState();
 }
 
-class _SensorControlsWidgetState extends State<SensorControlsWidget> {
+class _SensorControlsWidgetState extends State<SensorControlsWidget>
+    with WidgetsBindingObserver {
   late TextEditingController _numberController;
   late FocusNode _textFieldFocusNode;
+  bool _isKeyboardOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _numberController = TextEditingController(
       text: widget.numberOfReadings.toString(),
     );
@@ -59,7 +62,16 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
   }
 
   @override
+  void didChangeMetrics() {
+    final isKeyboardOpen = View.of(context).viewInsets.bottom > 0;
+    // On Android, Back closes the keyboard but the field keeps the focus.
+    if (_isKeyboardOpen && !isKeyboardOpen) _textFieldFocusNode.unfocus();
+    _isKeyboardOpen = isKeyboardOpen;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _textFieldFocusNode.removeListener(_onFocusChanged);
     _numberController.dispose();
     _textFieldFocusNode.dispose();
@@ -67,10 +79,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
   }
 
   void _onFocusChanged() {
-    if (!_textFieldFocusNode.hasFocus) _applyNumberOfReadings();
-  }
-
-  void _applyNumberOfReadings() {
+    if (_textFieldFocusNode.hasFocus) return;
     final number = int.tryParse(_numberController.text);
     if (number != null && number > 0) {
       widget.onNumberOfReadingsChanged(number);
@@ -140,7 +149,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
       ),
       child: IconButton(
         onPressed: () {
-          _applyNumberOfReadings();
+          _textFieldFocusNode.unfocus();
           widget.onPlayPause();
         },
         style: ButtonStyle(
@@ -197,7 +206,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
         ),
         cursorColor: blackTextColor,
         onSubmitted: (_) => _textFieldFocusNode.unfocus(),
-        onTapOutside: (_) => _textFieldFocusNode.unfocus(),
+        onTapUpOutside: (_) => _textFieldFocusNode.unfocus(),
       ),
     );
   }
