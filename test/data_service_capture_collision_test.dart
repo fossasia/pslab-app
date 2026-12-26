@@ -191,6 +191,28 @@ void main() {
     expect(await pending.readAsString(), 'pending');
   });
 
+  test('deleting logs removes capture symlinks and preserves their targets',
+      () async {
+    final target = await File.fromUri(root.uri.resolve('external.csv'))
+        .writeAsString('saved');
+    final captureLink = Link.fromUri(library.uri.resolve('linked.csv'));
+    final danglingLink = Link.fromUri(library.uri.resolve('dangling.csv'));
+    try {
+      await captureLink.create(target.path);
+      await danglingLink.create(root.uri.resolve('missing.csv').toFilePath());
+    } on FileSystemException catch (error) {
+      if (!Platform.isWindows) rethrow;
+      markTestSkipped('Symbolic links are unavailable: ${error.message}');
+      return;
+    }
+
+    await service.deleteAllFiles(instrument);
+
+    expect(await captureLink.exists(), isFalse);
+    expect(await danglingLink.exists(), isFalse);
+    expect(await target.readAsString(), 'saved');
+  });
+
   test('a failed write leaves no published or temporary capture', () async {
     final failed = await importWithWriteHook((file) async {
       await file.writeAsString('partial');

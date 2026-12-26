@@ -262,7 +262,8 @@ class DataService {
   Future<RenameFileResult> renameFileWithResult(
       String filePath, String newBaseName) async {
     final file = File(filePath);
-    if (!await file.exists()) {
+    // Queue synchronously so concurrent renames run in call order.
+    if (!file.existsSync()) {
       return const RenameFileResult.failure(RenameFileFailure.sourceNotFound);
     }
     return _serializeFileNameChange(file.parent, () async {
@@ -349,7 +350,8 @@ class DataService {
       if (await directory.exists()) {
         await _serializeFileNameChange(directory, () async {
           await for (final entry in directory.list(followLinks: false)) {
-            if (entry is File && _isSupportedFormat(entry.path)) {
+            if ((entry is File || entry is Link) &&
+                _isSupportedFormat(entry.path)) {
               await entry.delete();
             }
           }
