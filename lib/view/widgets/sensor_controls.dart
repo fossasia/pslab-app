@@ -37,17 +37,20 @@ class SensorControlsWidget extends StatefulWidget {
   State<SensorControlsWidget> createState() => _SensorControlsWidgetState();
 }
 
-class _SensorControlsWidgetState extends State<SensorControlsWidget> {
+class _SensorControlsWidgetState extends State<SensorControlsWidget>
+    with WidgetsBindingObserver {
   late TextEditingController _numberController;
   late FocusNode _textFieldFocusNode;
+  bool _isKeyboardOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _numberController = TextEditingController(
       text: widget.numberOfReadings.toString(),
     );
-    _textFieldFocusNode = FocusNode();
+    _textFieldFocusNode = FocusNode()..addListener(_onFocusChanged);
   }
 
   @override
@@ -59,22 +62,30 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
   }
 
   @override
+  void didChangeMetrics() {
+    final isKeyboardOpen = View.of(context).viewInsets.bottom > 0;
+    // On Android, Back closes the keyboard but the field keeps the focus.
+    if (_isKeyboardOpen && !isKeyboardOpen) _textFieldFocusNode.unfocus();
+    _isKeyboardOpen = isKeyboardOpen;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _textFieldFocusNode.removeListener(_onFocusChanged);
     _numberController.dispose();
     _textFieldFocusNode.dispose();
     super.dispose();
   }
 
-  void _onNumberChanged(String value) {
-    final number = int.tryParse(value);
+  void _onFocusChanged() {
+    if (_textFieldFocusNode.hasFocus) return;
+    final number = int.tryParse(_numberController.text);
     if (number != null && number > 0) {
       widget.onNumberOfReadingsChanged(number);
+    } else {
+      _numberController.text = widget.numberOfReadings.toString();
     }
-  }
-
-  void _onTextFieldSubmitted(String value) {
-    _textFieldFocusNode.unfocus();
-    _onNumberChanged(value);
   }
 
   @override
@@ -137,7 +148,10 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
         ],
       ),
       child: IconButton(
-        onPressed: widget.onPlayPause,
+        onPressed: () {
+          _textFieldFocusNode.unfocus();
+          widget.onPlayPause();
+        },
         style: ButtonStyle(
           shape: const WidgetStatePropertyAll(CircleBorder()),
           side: WidgetStateProperty.resolveWith((states) {
@@ -191,9 +205,8 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
           hintText: appLocalizations.numberOfSampes,
         ),
         cursorColor: blackTextColor,
-        onChanged: _onNumberChanged,
-        onSubmitted: _onTextFieldSubmitted,
-        onTapOutside: (_) => _textFieldFocusNode.unfocus(),
+        onSubmitted: (_) => _textFieldFocusNode.unfocus(),
+        onTapUpOutside: (_) => _textFieldFocusNode.unfocus(),
       ),
     );
   }
