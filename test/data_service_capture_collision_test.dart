@@ -7,6 +7,7 @@ import 'package:csv/csv.dart' as csv;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pslab/l10n/app_localizations.dart';
+import 'package:pslab/others/capture_file_lock.dart';
 import 'package:pslab/others/data_service.dart';
 import 'package:pslab/providers/locator.dart';
 
@@ -21,10 +22,17 @@ class _LocalDataService extends DataService {
 }
 
 class _ControlledFile implements File {
-  _ControlledFile(this.delegate, this.beforeWrite);
+  _ControlledFile(this.delegate, this.beforeWrite, {this.beforeOpen});
 
   final File delegate;
   final Future<void> Function(File) beforeWrite;
+  final void Function()? beforeOpen;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) {
+    beforeOpen?.call();
+    return delegate.open(mode: mode);
+  }
 
   @override
   Future<File> writeAsString(
@@ -71,13 +79,18 @@ void main() {
     service = _LocalDataService(library);
   });
 
-  Future<File?> importWithWriteHook(Future<void> Function(File) hook) {
+  Future<File?> importWithWriteHook(Future<void> Function(File) hook,
+      {void Function()? beforeLockOpen}) {
     return IOOverrides.runZoned(
       () => service.saveDataFile(instrument, 'capture', imported, 'csv'),
-      createFile: (path) => _ControlledFile(
-        Zone.root.run(() => File(path)),
-        hook,
-      ),
+      createFile: (path) {
+        final file = Zone.root.run(() => File(path));
+        if (path.endsWith('capture.tmp')) return _ControlledFile(file, hook);
+        if (path.endsWith(captureFileLockName) && beforeLockOpen != null) {
+          return _ControlledFile(file, hook, beforeOpen: beforeLockOpen);
+        }
+        return file;
+      },
     );
   }
 
@@ -111,6 +124,71 @@ void main() {
         await service.saveDataFile(instrument, 'capture (2)', recorded, 'csv');
     expect(nextSave?.uri.pathSegments.last, 'capture (2) (2).csv');
     expect(await importedFile.readAsString(), contains('imported'));
+  });
+
+  test('saves in separate processes preserve both captures', () async {
+    final executable = Platform.isWindows ? 'dart.exe' : 'dart';
+    var sdk = File(Platform.resolvedExecutable).parent;
+    while (!File.fromUri(sdk.uri.resolve('dart-sdk/bin/$executable'))
+            .existsSync() &&
+        sdk.parent.path != sdk.path) {
+      sdk = sdk.parent;
+    }
+    final dart = File.fromUri(sdk.uri.resolve('dart-sdk/bin/$executable'));
+    final worker = await Process.start(
+      dart.existsSync() ? dart.path : executable,
+      ['test/fixtures/capture_writer.dart', library.path],
+    );
+    addTearDown(() async {
+      worker.kill();
+      await worker.exitCode;
+    });
+    final output = StreamIterator(
+        worker.stdout.transform(utf8.decoder).transform(const LineSplitter()));
+    final errors = worker.stderr.transform(utf8.decoder).join();
+    addTearDown(output.cancel);
+    expect(await output.moveNext().timeout(const Duration(seconds: 10)), isTrue,
+        reason: 'Capture worker exited before reserving the name');
+    expect(output.current, 'ready');
+
+    final openingLock = Completer<void>();
+    final pendingSave =
+        importWithWriteHook((_) async {}, beforeLockOpen: openingLock.complete);
+    try {
+      // Let the second save reach the lock. On the old implementation it
+      // completes without acquiring one, and the worker overwrites that save.
+      await Future.any([openingLock.future, pendingSave])
+          .timeout(const Duration(seconds: 5));
+    } finally {
+      worker.stdin.writeln('publish');
+      await worker.stdin.close();
+      await pendingSave;
+    }
+
+    expect(await output.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+    expect(output.current, 'capture.csv');
+    expect(await worker.exitCode, 0, reason: await errors);
+    final saved = await pendingSave;
+    expect(saved?.uri.pathSegments.last, 'capture (2).csv');
+    expect(await saved!.readAsString(), contains('imported'));
+    expect(
+        await File.fromUri(library.uri.resolve('capture.csv')).readAsString(),
+        'worker capture');
+  });
+
+  test('deleting the logs leaves the shared lock and staged data intact',
+      () async {
+    final staging = await library.createTemp('.pslab-save-');
+    final pending = await File.fromUri(staging.uri.resolve('capture.tmp'))
+        .writeAsString('pending');
+    await service.saveDataFile(instrument, 'capture', recorded, 'csv');
+    final lock = File.fromUri(library.uri.resolve(captureFileLockName));
+
+    await service.deleteAllFiles(instrument);
+
+    expect(await service.getSavedFiles(instrument), isEmpty);
+    expect(await lock.exists(), isTrue);
+    expect(await pending.readAsString(), 'pending');
   });
 
   test('a failed write leaves no published or temporary capture', () async {
