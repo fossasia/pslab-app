@@ -47,7 +47,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
     _numberController = TextEditingController(
       text: widget.numberOfReadings.toString(),
     );
-    _textFieldFocusNode = FocusNode();
+    _textFieldFocusNode = FocusNode()..addListener(_onFocusChanged);
   }
 
   @override
@@ -60,21 +60,23 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
 
   @override
   void dispose() {
+    _textFieldFocusNode.removeListener(_onFocusChanged);
     _numberController.dispose();
     _textFieldFocusNode.dispose();
     super.dispose();
   }
 
-  void _onNumberChanged(String value) {
-    final number = int.tryParse(value);
-    if (number != null && number > 0) {
-      widget.onNumberOfReadingsChanged(number);
-    }
+  void _onFocusChanged() {
+    if (!_textFieldFocusNode.hasFocus) _applyNumberOfReadings();
   }
 
-  void _onTextFieldSubmitted(String value) {
-    _textFieldFocusNode.unfocus();
-    _onNumberChanged(value);
+  void _applyNumberOfReadings() {
+    final number = int.tryParse(_numberController.text);
+    if (number != null && number > 0) {
+      widget.onNumberOfReadingsChanged(number);
+    } else {
+      _numberController.text = widget.numberOfReadings.toString();
+    }
   }
 
   @override
@@ -137,7 +139,10 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
         ],
       ),
       child: IconButton(
-        onPressed: widget.onPlayPause,
+        onPressed: () {
+          _applyNumberOfReadings();
+          widget.onPlayPause();
+        },
         style: ButtonStyle(
           shape: const WidgetStatePropertyAll(CircleBorder()),
           side: WidgetStateProperty.resolveWith((states) {
@@ -191,8 +196,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget> {
           hintText: appLocalizations.numberOfSampes,
         ),
         cursorColor: blackTextColor,
-        onChanged: _onNumberChanged,
-        onSubmitted: _onTextFieldSubmitted,
+        onSubmitted: (_) => _textFieldFocusNode.unfocus(),
         onTapOutside: (_) => _textFieldFocusNode.unfocus(),
       ),
     );
