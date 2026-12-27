@@ -260,65 +260,58 @@ class _TimebaseTriggerState extends State<TimebaseTriggerWidget> {
                           thumbShape: const RoundSliderThumbShape(
                               enabledThumbRadius: 6),
                         ),
-                        child: Listener(
-                          onPointerSignal: (pointerSignal) {
-                            if (pointerSignal is PointerScrollEvent) {
-                              final double maxSlider = oscilloscopeStateProvider
-                                  .timebaseDivisions
-                                  .toDouble();
-                              final double current =
-                                  oscilloscopeStateProvider.timebaseSlider;
-                              double? next;
-                              if (pointerSignal.scrollDelta.dy < 0) {
-                                next = (current - 1).clamp(0.0, maxSlider);
-                              } else if (pointerSignal.scrollDelta.dy > 0) {
-                                next = (current + 1).clamp(0.0, maxSlider);
-                              }
-                              if (next != null && next != current) {
-                                setState(() {
-                                  oscilloscopeStateProvider.timebaseSlider =
-                                      next!;
-                                  oscilloscopeStateProvider.setTimebase(next);
-                                });
-                              }
-                            }
-                          },
-                          child: Slider(
-                            activeColor: sliderActiveColor,
-                            min: 0,
-                            max: oscilloscopeStateProvider.timebaseDivisions
-                                .toDouble(),
-                            divisions:
-                                oscilloscopeStateProvider.timebaseDivisions,
-                            value: oscilloscopeStateProvider.timebaseSlider
-                                .clamp(
-                                    0,
-                                    oscilloscopeStateProvider.timebaseDivisions
-                                        .toDouble()),
-                            onChanged: (double value) {
-                              setState(
-                                () {
-                                  oscilloscopeStateProvider.timebaseSlider =
-                                      value;
-                                  oscilloscopeStateProvider.setTimebase(value);
-                                },
-                              );
-                            },
+                        child:
+                            Selector<OscilloscopeStateProvider, (double, int)>(
+                          selector: (_, provider) => (
+                            provider.timebaseSlider,
+                            provider.timebaseDivisions
                           ),
+                          builder: (_, selection, __) {
+                            final (sliderValue, divisions) = selection;
+                            final maxSlider = divisions.toDouble();
+                            final current = sliderValue.clamp(0.0, maxSlider);
+                            return Listener(
+                              onPointerSignal: (pointerSignal) {
+                                if (pointerSignal is PointerScrollEvent) {
+                                  double? next;
+                                  if (pointerSignal.scrollDelta.dy < 0) {
+                                    next = (current - 1).clamp(0.0, maxSlider);
+                                  } else if (pointerSignal.scrollDelta.dy > 0) {
+                                    next = (current + 1).clamp(0.0, maxSlider);
+                                  }
+                                  if (next != null && next != current) {
+                                    oscilloscopeStateProvider.setTimebase(next);
+                                  }
+                                }
+                              },
+                              child: Slider(
+                                activeColor: sliderActiveColor,
+                                min: 0,
+                                max: maxSlider,
+                                divisions: divisions,
+                                value: current,
+                                onChanged:
+                                    oscilloscopeStateProvider.setTimebase,
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
                     SizedBox(
                       width: 80,
-                      child: Text(
-                        oscilloscopeStateProvider.timebase == 875
-                            ? '${oscilloscopeStateProvider.timebase.toStringAsFixed(2)} \u00b5s'
-                            : '${(oscilloscopeStateProvider.timebase / 1000).toStringAsFixed(2)} ms',
-                        style: TextStyle(
-                          color: oscilloscopeOptionLabelColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.normal,
-                          fontStyle: FontStyle.normal,
+                      child: Selector<OscilloscopeStateProvider, double>(
+                        selector: (_, provider) => provider.timebase,
+                        builder: (_, timebase, __) => Text(
+                          timebase == 875
+                              ? '${timebase.toStringAsFixed(2)} \u00b5s'
+                              : '${(timebase / 1000).toStringAsFixed(2)} ms',
+                          style: TextStyle(
+                            color: oscilloscopeOptionLabelColor,
+                            fontSize: 14,
+                            fontWeight: FontWeight.normal,
+                            fontStyle: FontStyle.normal,
+                          ),
                         ),
                       ),
                     ),
