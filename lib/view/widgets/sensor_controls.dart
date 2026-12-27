@@ -191,6 +191,7 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget>
           LengthLimitingTextInputFormatter(4),
         ],
         textAlign: TextAlign.center,
+        textAlignVertical: TextAlignVertical.center,
         style: TextStyle(
           fontSize: 14,
           color: blackTextColor,
@@ -198,10 +199,8 @@ class _SensorControlsWidgetState extends State<SensorControlsWidget>
         ),
         decoration: InputDecoration(
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 8,
-          ),
+          isDense: true,
+          contentPadding: const EdgeInsets.only(top: 13),
           hintText: appLocalizations.numberOfSampes,
         ),
         cursorColor: blackTextColor,
