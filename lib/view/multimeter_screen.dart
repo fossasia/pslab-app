@@ -107,6 +107,9 @@ class _MultimeterScreenState extends State<MultimeterScreen> {
       InstrumentBulletPoint(
         text: appLocalizations.voltageMeasurementBulletPoint3,
       ),
+      InstrumentBulletPoint(
+        text: appLocalizations.voltageMeasurementBulletPoint4,
+      ),
       InstrumentIntroText(
         text: appLocalizations.frequencyPulseCaption,
         style: TextStyle(fontWeight: FontWeight.bold),
