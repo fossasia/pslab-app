@@ -344,7 +344,7 @@ class _MainScaffoldState extends State<MainScaffold>
                 ...(widget.actions ?? const []),
               ],
       ),
-      body: widget.body,
+      body: SafeArea(child: widget.body),
       drawer: NavDrawer(
         selectedIndex: widget.index,
       ),
