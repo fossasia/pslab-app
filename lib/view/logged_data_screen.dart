@@ -29,6 +29,23 @@ import '../others/recording_duration.dart';
 import '../providers/locator.dart';
 import 'logged_data_chart_screen.dart';
 
+enum PlayableInstrument {
+  soundMeter,
+  thermometer,
+  barometer,
+  gyroscope,
+  powerSource,
+  luxMeter,
+  waveGenerator,
+  oscilloscope,
+  multimeter,
+  logicAnalyzer,
+  accelerometer,
+  compass,
+  oledDisplay,
+  gasSensor,
+}
+
 class LoggedDataScreen extends StatefulWidget {
   final List<String> instrumentNames;
   final String appBarName;
@@ -40,6 +57,45 @@ class LoggedDataScreen extends StatefulWidget {
     required this.appBarName,
     required this.instrumentIcons,
   });
+
+  static PlayableInstrument? resolvePlayableInstrument(
+    String instrumentName,
+    AppLocalizations l10n,
+  ) {
+    final normalized = instrumentName.trim().toLowerCase();
+    if (normalized == l10n.soundMeter.toLowerCase()) {
+      return PlayableInstrument.soundMeter;
+    } else if (normalized == l10n.thermometer.toLowerCase() ||
+        normalized == l10n.thermometerTitle.toLowerCase()) {
+      return PlayableInstrument.thermometer;
+    } else if (normalized == l10n.barometer.toLowerCase()) {
+      return PlayableInstrument.barometer;
+    } else if (normalized == l10n.gyroscope.toLowerCase()) {
+      return PlayableInstrument.gyroscope;
+    } else if (normalized == l10n.powerSource.toLowerCase()) {
+      return PlayableInstrument.powerSource;
+    } else if (normalized == l10n.luxMeter.toLowerCase()) {
+      return PlayableInstrument.luxMeter;
+    } else if (normalized == l10n.waveGenerator.toLowerCase()) {
+      return PlayableInstrument.waveGenerator;
+    } else if (normalized == l10n.oscilloscope.toLowerCase()) {
+      return PlayableInstrument.oscilloscope;
+    } else if (normalized == l10n.multimeter.toLowerCase()) {
+      return PlayableInstrument.multimeter;
+    } else if (normalized == l10n.logicAnalyzer.toLowerCase()) {
+      return PlayableInstrument.logicAnalyzer;
+    } else if (normalized == l10n.accelerometer.toLowerCase()) {
+      return PlayableInstrument.accelerometer;
+    } else if (normalized == l10n.compass.toLowerCase() ||
+        normalized == l10n.compassTitle.toLowerCase()) {
+      return PlayableInstrument.compass;
+    } else if (normalized == l10n.oledDisplayTitle.toLowerCase()) {
+      return PlayableInstrument.oledDisplay;
+    } else if (normalized == l10n.gasSensor.toLowerCase()) {
+      return PlayableInstrument.gasSensor;
+    }
+    return null;
+  }
 
   @override
   State<LoggedDataScreen> createState() => _LoggedDataScreenState();
@@ -354,14 +410,15 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
   }
 
   Future<void> _openFile(File file, String instrumentName) async {
-    if (instrumentName.toLowerCase() ==
-        appLocalizations.logicAnalyzer.toLowerCase()) {
+    final l10n = appLocalizations;
+    final normalizedName = instrumentName.trim().toLowerCase();
+    if (normalizedName == l10n.logicAnalyzer.toLowerCase()) {
       return _playFile(file, instrumentName);
     }
 
     final data = await _dataService.readDataFromFile(file);
     if (mounted) {
-      if (instrumentName.toLowerCase() == 'robotic arm') {
+      if (normalizedName == l10n.roboticArmTitle.toLowerCase()) {
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -384,100 +441,38 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
 
   Future<void> _playFile(File file, String instrumentName) async {
     final data = await _dataService.readDataFromFile(file);
-    if (data.isNotEmpty && mounted) {
-      switch (instrumentName.toLowerCase()) {
-        case 'sound meter':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => SoundMeterScreen(playbackData: data)));
-          break;
-        case 'thermometer':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => ThermometerScreen(playbackData: data)));
-          break;
-        case 'barometer':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => BarometerScreen(playbackData: data)));
-          break;
-        case 'gyroscope':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => GyroscopeScreen(playbackData: data)));
-          break;
-        case 'power source':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => PowerSourceScreen(playbackData: data)));
-          break;
-        case 'luxmeter':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => LuxMeterScreen(playbackData: data)));
-          break;
-        case 'wave generator':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) =>
-                      WaveGeneratorScreen(playbackData: data)));
-          break;
-        case 'oscilloscope':
-          final recordingName = file.uri.pathSegments.last;
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => OscilloscopeScreen(
-                      playbackData: data, playbackName: recordingName)));
-          break;
-        case 'multimeter':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => MultimeterScreen(playbackData: data)));
-          break;
-        case 'logic analyzer':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => LogicAnalyzerScreen(
-                      playbackData: data,
-                      fileName: file.uri.pathSegments.last)));
-          break;
-        case 'accelerometer':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) =>
-                      AccelerometerScreen(playbackData: data)));
-          break;
-        case 'compass':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => CompassScreen(playbackData: data)));
-          break;
-        case 'oled display':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => OledDisplayScreen(importedData: data)));
-          break;
-        case 'gas sensor':
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => GasSensorScreen(playbackData: data)));
-          break;
-      }
-    }
+    if (data.isEmpty || !mounted) return;
+
+    final instrument = LoggedDataScreen.resolvePlayableInstrument(
+        instrumentName, appLocalizations);
+    if (instrument == null) return;
+
+    final fileName = file.uri.pathSegments.last;
+    final Widget targetScreen = switch (instrument) {
+      PlayableInstrument.soundMeter => SoundMeterScreen(playbackData: data),
+      PlayableInstrument.thermometer => ThermometerScreen(playbackData: data),
+      PlayableInstrument.barometer => BarometerScreen(playbackData: data),
+      PlayableInstrument.gyroscope => GyroscopeScreen(playbackData: data),
+      PlayableInstrument.powerSource => PowerSourceScreen(playbackData: data),
+      PlayableInstrument.luxMeter => LuxMeterScreen(playbackData: data),
+      PlayableInstrument.waveGenerator =>
+        WaveGeneratorScreen(playbackData: data),
+      PlayableInstrument.oscilloscope =>
+        OscilloscopeScreen(playbackData: data, playbackName: fileName),
+      PlayableInstrument.multimeter => MultimeterScreen(playbackData: data),
+      PlayableInstrument.logicAnalyzer =>
+        LogicAnalyzerScreen(playbackData: data, fileName: fileName),
+      PlayableInstrument.accelerometer =>
+        AccelerometerScreen(playbackData: data),
+      PlayableInstrument.compass => CompassScreen(playbackData: data),
+      PlayableInstrument.oledDisplay => OledDisplayScreen(importedData: data),
+      PlayableInstrument.gasSensor => GasSensorScreen(playbackData: data),
+    };
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => targetScreen),
+    );
   }
 
   Future<void> _pickAndImportFile() async {
@@ -646,22 +641,7 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final playableInstruments = {
-      appLocalizations.soundMeter.toLowerCase(),
-      appLocalizations.barometer.toLowerCase(),
-      appLocalizations.powerSource.toLowerCase(),
-      appLocalizations.gyroscope.toLowerCase(),
-      appLocalizations.luxMeter.toLowerCase(),
-      appLocalizations.waveGenerator.toLowerCase(),
-      appLocalizations.oscilloscope.toLowerCase(),
-      appLocalizations.multimeter.toLowerCase(),
-      appLocalizations.logicAnalyzer.toLowerCase(),
-      appLocalizations.accelerometer.toLowerCase(),
-      appLocalizations.compassTitle.toLowerCase(),
-      appLocalizations.thermometerTitle.toLowerCase(),
-      appLocalizations.oledDisplayTitle.toLowerCase(),
-      appLocalizations.gasSensor.toLowerCase(),
-    };
+    final l10n = appLocalizations;
 
     return Scaffold(
       appBar: AppBar(
@@ -913,8 +893,10 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
                                           }
                                         },
                                         itemBuilder: (BuildContext context) => [
-                                          if (playableInstruments.contains(
-                                              instrumentName.toLowerCase()))
+                                          if (LoggedDataScreen
+                                                  .resolvePlayableInstrument(
+                                                      instrumentName, l10n) !=
+                                              null)
                                             PopupMenuItem<String>(
                                               value: appLocalizations.play,
                                               child: ListTile(
