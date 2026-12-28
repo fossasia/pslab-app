@@ -181,7 +181,26 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   int get timebaseDivisions => _timebaseDivisions;
   bool _wakelockEnabled = false;
 
-  late double timebaseSlider;
+  static const List<double> _timebasePresets = [
+    875,
+    1000,
+    2000,
+    4000,
+    8000,
+    25600,
+    38400,
+    51200,
+    102400
+  ];
+
+  double get timebaseSlider {
+    var i = 0;
+    while (i < _timebasePresets.length - 1 &&
+        timebase > (_timebasePresets[i] + _timebasePresets[i + 1]) / 2) {
+      i++;
+    }
+    return i.toDouble();
+  }
 
   late int oscillscopeRangeSelection;
 
@@ -212,7 +231,6 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     xyPlotAxis1 = 'CH1';
     xyPlotAxis2 = 'CH2';
     _timebaseDivisions = 8;
-    timebaseSlider = 0;
     oscillscopeRangeSelection = 0;
     _isProcessing = false;
 
@@ -1257,48 +1275,14 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   }
 
   void setTimebase(double value) {
-    switch (value) {
-      case 0:
-        timebase = 875.00;
-        samples = 512;
-        break;
-      case 1:
-        timebase = 1000.00;
-        samples = 512;
-        break;
-      case 2:
-        timebase = 2000.00;
-        samples = 512;
-        break;
-      case 3:
-        timebase = 4000.00;
-        samples = 512;
-        break;
-      case 4:
-        timebase = 8000.00;
-        samples = 1024;
-        break;
-      case 5:
-        timebase = 25600.00;
-        samples = 1024;
-        break;
-      case 6:
-        timebase = 38400.00;
-        samples = 1024;
-        break;
-      case 7:
-        timebase = 51200.00;
-        samples = 1024;
-        break;
-      case 8:
-        timebase = 102400.00;
-        samples = 1024;
-        break;
-      default:
-        timebase = 875.00;
-        samples = 512;
-        break;
-    }
+    final index = value.isFinite &&
+            value >= 0 &&
+            value < _timebasePresets.length &&
+            value == value.truncateToDouble()
+        ? value.toInt()
+        : 0;
+    timebase = _timebasePresets[index];
+    samples = index >= 4 ? 1024 : 512;
     final bool isLabrador =
         _boardState.activeBoard?.oscilloscope is LabradorOscilloscope;
     if (isLabrador) {
