@@ -321,14 +321,18 @@ class ThermometerStateProvider extends ChangeNotifier {
     return _recordedData;
   }
 
+  // A recording starts with a metadata row and a column header row.
+  static const int _firstSampleIndex = 2;
+
   void startPlayback(List<List<dynamic>> data) {
-    if (data.length <= 2) return;
-    _playbackStartTimestamp = int.tryParse(data[2][0].toString())?.toInt();
+    if (data.length <= _firstSampleIndex) return;
+    _playbackStartTimestamp =
+        int.tryParse(data[_firstSampleIndex][0].toString())?.toInt();
 
     _isPlayingBack = true;
     _isPlaybackPaused = false;
     _playbackData = data;
-    _playbackIndex = 1;
+    _playbackIndex = _firstSampleIndex;
 
     disposeSensors();
     _resetTemperatureData();
@@ -349,7 +353,7 @@ class ThermometerStateProvider extends ChangeNotifier {
       if (timestamp != null && _playbackStartTimestamp != null) {
         _currentTime = (timestamp - _playbackStartTimestamp!) / 1000.0;
       } else {
-        _currentTime = (_playbackIndex - 1).toDouble();
+        _currentTime = (_playbackIndex - _firstSampleIndex).toDouble();
       }
       _updateData();
       _playbackIndex++;
