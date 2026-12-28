@@ -656,7 +656,7 @@
     "logicAnalyzerUsageCaption": "To analyze digital signals:",
     "logicAnalyzerUsageBulletPoint1": "Open the Logic Analyzer instrument from the instrument list.",
     "logicAnalyzerUsageBulletPoint2": "Select the required channel mode (Single, Two, Three or Four Channel).",
-    "logicAnalyzerUsageBulletPoint3": "Assign ID pins to each channel from the Channel Selection area.",
+    "logicAnalyzerUsageBulletPoint3": "Assign LA pins to each channel from the Channel Selection area.",
     "logicAnalyzerUsageBulletPoint4": "Choose the edge detection mode for each channel.",
     "logicAnalyzerUsageBulletPoint5": "Press the Analyze button to fetch and plot the digital signals.",
     "logicAnalyzerEdgeCaption": "Edge selection options:",

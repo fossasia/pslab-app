@@ -606,7 +606,7 @@
     "logicAnalyzerUsageCaption": "Per analizzare i segnali digitali:",
     "logicAnalyzerUsageBulletPoint1": "Apri lo strumento Analizzatore Logico dall'elenco degli strumenti.",
     "logicAnalyzerUsageBulletPoint2": "Seleziona la modalità di canale richiesta (Canale Singolo, Due, Tre o Quattro Canali).",
-    "logicAnalyzerUsageBulletPoint3": "Assegna i pin ID a ciascun canale dall'area di Selezione Canale.",
+    "logicAnalyzerUsageBulletPoint3": "Assegna i pin LA a ciascun canale dall'area di Selezione Canale.",
     "logicAnalyzerUsageBulletPoint4": "Scegli la modalità di rilevamento del fronte per ciascun canale.",
     "logicAnalyzerUsageBulletPoint5": "Premi il pulsante Analizza per recuperare e tracciare i segnali digitali.",
     "logicAnalyzerEdgeCaption": "Opzioni di selezione del fronte:",
