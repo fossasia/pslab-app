@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:pslab/communication/science_lab.dart';
 import 'package:pslab/constants.dart';
 import 'package:pslab/providers/logic_analyzer_config_provider.dart';
 import 'package:pslab/providers/logic_analyzer_state_provider.dart';
@@ -465,12 +464,12 @@ class _LogicAnalyzerScreenState extends State<LogicAnalyzerScreen> {
                           icon: Icon(Icons.save, color: Colors.white),
                           tooltip: appLocalizations.saveData,
                           onPressed: () async {
-                            if (!getIt.get<ScienceLab>().isConnected()) {
+                            if (!await _provider.logData()) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      appLocalizations.notConnected,
+                                      appLocalizations.noData,
                                       style: TextStyle(
                                           color: snackBarContentColor),
                                     ),
@@ -480,7 +479,6 @@ class _LogicAnalyzerScreenState extends State<LogicAnalyzerScreen> {
                               }
                               return;
                             }
-                            await _provider.logData();
                             if (!context.mounted) return;
                             final data = _provider.recordedData;
                             await ExportHelper.handleSaveData(

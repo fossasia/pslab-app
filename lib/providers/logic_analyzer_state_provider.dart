@@ -985,7 +985,7 @@ class LogicAnalyzerStateProvider extends ChangeNotifier {
   }
 
   Future<bool> logData() async {
-    if (!_scienceLab.isConnected()) {
+    if (dataSets.isEmpty) {
       return false;
     }
     if (_configProvider!.config.includeLocationData) {
