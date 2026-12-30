@@ -47,7 +47,7 @@ dependencies:
   latlong2: ^0.10.1
   geolocator: ^14.2.0
   wakelock_plus: ^1.8.0
-  image: ^4.12.0
+  image: ^4.15.1
   web: ^1.1.2
   mp_audio_stream: ^0.3.0
   ffi: ^2.2.0
