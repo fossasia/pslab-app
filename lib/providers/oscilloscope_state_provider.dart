@@ -211,6 +211,9 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
   Position? currentPosition;
   StreamSubscription? _locationStream;
+  bool _disposed = false;
+  int _locationSessionId = 0;
+  Future<bool>? _startRecordingFuture;
 
   OscilloscopeStateProvider() {
     _audioJack = AudioJack();
@@ -345,18 +348,26 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   }
 
   Future<void> _startGeoLocationUpdates() async {
+    // Capture a unique session id before any await so overlapping calls abort
+    final int sessionId = ++_locationSessionId;
+    await _cancelLocationStream(bumpSession: false);
+    if (_disposed || sessionId != _locationSessionId) return;
+
     bool serviceEnabled;
     LocationPermission permission;
 
     serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (_disposed || sessionId != _locationSessionId) return;
     if (!serviceEnabled) {
       logger.w('Location services are disabled.');
       return;
     }
 
     permission = await Geolocator.checkPermission();
+    if (_disposed || sessionId != _locationSessionId) return;
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+      if (_disposed || sessionId != _locationSessionId) return;
       if (permission == LocationPermission.denied) {
         logger.w('Location permissions are denied');
         return;
@@ -369,6 +380,8 @@ class OscilloscopeStateProvider extends ChangeNotifier {
       return;
     }
 
+    if (_disposed || sessionId != _locationSessionId) return;
+
     _locationStream = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
@@ -376,6 +389,22 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     ).listen((Position position) {
       currentPosition = position;
     });
+  }
+
+  /// Helper to safely cancel location stream and handle errors
+  Future<void> _cancelLocationStream({bool bumpSession = true}) async {
+    if (bumpSession) {
+      _locationSessionId++;
+    }
+    final StreamSubscription? stream = _locationStream;
+    _locationStream = null;
+    if (stream != null) {
+      try {
+        await stream.cancel();
+      } catch (e) {
+        logger.w('Error canceling location stream: $e');
+      }
+    }
   }
 
   Future<void> monitor() async {
@@ -1222,39 +1251,71 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> startRecording() async {
-    final HardwareBoard? board = _boardState.activeBoard;
-    final bool hasOscilloscope =
-        board?.isConnected == true && board?.oscilloscope != null;
+  Future<bool> startRecording() {
+    if (_disposed) {
+      return Future.value(false);
+    }
+    final inFlight = _startRecordingFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final future = Future<bool>.microtask(_startRecordingInternal);
+    _startRecordingFuture = future;
+    return future;
+  }
 
-    if (!hasOscilloscope && !isBuiltInMICSelected) {
-      return false;
+  Future<bool> _startRecordingInternal() async {
+    try {
+      if (_disposed) {
+        return false;
+      }
+      final HardwareBoard? board = _boardState.activeBoard;
+      final bool hasOscilloscope =
+          board?.isConnected == true && board?.oscilloscope != null;
+
+      if (!hasOscilloscope && !isBuiltInMICSelected) {
+        return false;
+      }
+      if (_configProvider.config.includeLocationData) {
+        final int sessionBefore = _locationSessionId;
+        await _startGeoLocationUpdates();
+        if (_disposed) {
+          return false;
+        }
+        // If stopRecording() invalidated this start while awaiting location,
+        // skip committing recording state without reporting a device error.
+        if (_locationSessionId != sessionBefore + 1) {
+          return true;
+        }
+      }
+      if (_disposed) {
+        return false;
+      }
+      _isRecording = true;
+      _recordingStartedAt = DateTime.now();
+      _recordedData = [
+        [
+          'Timestamp',
+          'DateTime',
+          'Readings',
+          'Channels',
+          'XAxisScale',
+          'YAxisScale',
+          'Latitude',
+          'Longitude'
+        ]
+      ];
+      notifyListeners();
+      return true;
+    } finally {
+      _startRecordingFuture = null;
     }
-    if (_configProvider.config.includeLocationData) {
-      await _startGeoLocationUpdates();
-    }
-    _isRecording = true;
-    _recordingStartedAt = DateTime.now();
-    _recordedData = [
-      [
-        'Timestamp',
-        'DateTime',
-        'Readings',
-        'Channels',
-        'XAxisScale',
-        'YAxisScale',
-        'Latitude',
-        'Longitude'
-      ]
-    ];
-    notifyListeners();
-    return true;
   }
 
   List<List<dynamic>> stopRecording() {
-    if (_locationStream != null) {
-      _locationStream!.cancel();
-    }
+    // Use unawaited here since stopRecording is synchronous,
+    // but we schedule the cleanup properly
+    unawaited(_cancelLocationStream());
     _isRecording = false;
     _lastRecordingMetadata = _buildRecordingMetadata();
     notifyListeners();
@@ -1536,15 +1597,25 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    // Mark as disposed to prevent new streams from being created
+    _disposed = true;
+
+    // Stop monitoring and cancel timers
     _monitor = false;
     if (_timer.isActive) {
       _timer.cancel();
     }
     _playbackTimer?.cancel();
+
+    // Schedule async cancellation of location stream
+    unawaited(_cancelLocationStream());
+
+    // Disable wakelock and cleanup hardware
     if (_wakelockEnabled) {
       WakelockPlus.disable();
     }
     _audioJack.disposeHardware();
+
     super.dispose();
   }
 }
