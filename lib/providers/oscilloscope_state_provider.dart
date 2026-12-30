@@ -213,6 +213,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   StreamSubscription? _locationStream;
   bool _disposed = false;
   int _locationSessionId = 0;
+  Future<bool>? _startRecordingFuture;
 
   OscilloscopeStateProvider() {
     _audioJack = AudioJack();
@@ -1250,39 +1251,65 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> startRecording() async {
+  Future<bool> startRecording() {
     if (_disposed) {
-      return false;
+      return Future.value(false);
     }
-    final HardwareBoard? board = _boardState.activeBoard;
-    final bool hasOscilloscope =
-        board?.isConnected == true && board?.oscilloscope != null;
+    final inFlight = _startRecordingFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final future = Future<bool>.microtask(_startRecordingInternal);
+    _startRecordingFuture = future;
+    return future;
+  }
 
-    if (!hasOscilloscope && !isBuiltInMICSelected) {
-      return false;
-    }
-    if (_configProvider.config.includeLocationData) {
-      await _startGeoLocationUpdates();
+  Future<bool> _startRecordingInternal() async {
+    try {
       if (_disposed) {
         return false;
       }
+      final HardwareBoard? board = _boardState.activeBoard;
+      final bool hasOscilloscope =
+          board?.isConnected == true && board?.oscilloscope != null;
+
+      if (!hasOscilloscope && !isBuiltInMICSelected) {
+        return false;
+      }
+      if (_configProvider.config.includeLocationData) {
+        final int sessionBefore = _locationSessionId;
+        await _startGeoLocationUpdates();
+        if (_disposed) {
+          return false;
+        }
+        // If stopRecording() invalidated this start while awaiting location,
+        // skip committing recording state without reporting a device error.
+        if (_locationSessionId != sessionBefore + 1) {
+          return true;
+        }
+      }
+      if (_disposed) {
+        return false;
+      }
+      _isRecording = true;
+      _recordingStartedAt = DateTime.now();
+      _recordedData = [
+        [
+          'Timestamp',
+          'DateTime',
+          'Readings',
+          'Channels',
+          'XAxisScale',
+          'YAxisScale',
+          'Latitude',
+          'Longitude'
+        ]
+      ];
+      notifyListeners();
+      return true;
+    } finally {
+      _startRecordingFuture = null;
     }
-    _isRecording = true;
-    _recordingStartedAt = DateTime.now();
-    _recordedData = [
-      [
-        'Timestamp',
-        'DateTime',
-        'Readings',
-        'Channels',
-        'XAxisScale',
-        'YAxisScale',
-        'Latitude',
-        'Longitude'
-      ]
-    ];
-    notifyListeners();
-    return true;
   }
 
   List<List<dynamic>> stopRecording() {
