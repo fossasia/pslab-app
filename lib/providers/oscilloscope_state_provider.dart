@@ -211,6 +211,7 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
   Position? currentPosition;
   StreamSubscription? _locationStream;
+  bool _disposed = false;
 
   OscilloscopeStateProvider() {
     _audioJack = AudioJack();
@@ -345,6 +346,9 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   }
 
   Future<void> _startGeoLocationUpdates() async {
+    // Cancel any existing stream before starting new one
+    await _cancelLocationStream();
+    
     bool serviceEnabled;
     LocationPermission permission;
 
@@ -357,6 +361,10 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+      
+      // Check if disposed during async permission request
+      if (_disposed) return;
+      
       if (permission == LocationPermission.denied) {
         logger.w('Location permissions are denied');
         return;
@@ -369,6 +377,9 @@ class OscilloscopeStateProvider extends ChangeNotifier {
       return;
     }
 
+    // Final check if disposed before creating stream
+    if (_disposed) return;
+
     _locationStream = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
@@ -376,6 +387,19 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     ).listen((Position position) {
       currentPosition = position;
     });
+  }
+  
+  /// Helper to safely cancel location stream and handle errors
+  Future<void> _cancelLocationStream() async {
+    if (_locationStream != null) {
+      try {
+        await _locationStream!.cancel();
+      } catch (e) {
+        logger.w('Error canceling location stream: $e');
+      } finally {
+        _locationStream = null;
+      }
+    }
   }
 
   Future<void> monitor() async {
@@ -1252,9 +1276,9 @@ class OscilloscopeStateProvider extends ChangeNotifier {
   }
 
   List<List<dynamic>> stopRecording() {
-    if (_locationStream != null) {
-      _locationStream!.cancel();
-    }
+    // Use unawaited here since stopRecording is synchronous,
+    // but we schedule the cleanup properly
+    unawaited(_cancelLocationStream());
     _isRecording = false;
     _lastRecordingMetadata = _buildRecordingMetadata();
     notifyListeners();
@@ -1536,6 +1560,9 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    // Mark as disposed to prevent new streams from being created
+    _disposed = true;
+    
     // Stop monitoring and cancel timers
     _monitor = false;
     if (_timer.isActive) {
@@ -1543,8 +1570,8 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     }
     _playbackTimer?.cancel();
     
-    // Cancel location stream to prevent memory leak
-    _locationStream?.cancel();
+    // Schedule async cancellation of location stream
+    unawaited(_cancelLocationStream());
     
     // Disable wakelock and cleanup hardware
     if (_wakelockEnabled) {
