@@ -1536,15 +1536,22 @@ class OscilloscopeStateProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    // Stop monitoring and cancel timers
     _monitor = false;
     if (_timer.isActive) {
       _timer.cancel();
     }
     _playbackTimer?.cancel();
+    
+    // Cancel location stream to prevent memory leak
+    _locationStream?.cancel();
+    
+    // Disable wakelock and cleanup hardware
     if (_wakelockEnabled) {
       WakelockPlus.disable();
     }
     _audioJack.disposeHardware();
+    
     super.dispose();
   }
 }
