@@ -34,6 +34,12 @@ class WifiCommsHandler implements CommunicationHandler {
       final wsUrl = Uri.parse('ws' '://$host:$wsPort');
 
       try {
+        // Cancel any existing subscription and channel before creating new ones
+        await _wsSubscription?.cancel();
+        await _wsChannel?.sink.close();
+        _wsSubscription = null;
+        _wsChannel = null;
+        
         rust_api.readWebData(bytesToRead: 999999);
 
         _wsChannel = WebSocketChannel.connect(wsUrl);
@@ -142,13 +148,18 @@ class WifiCommsHandler implements CommunicationHandler {
 
   @override
   void close() {
+    // Cancel subscription on ALL platforms to prevent memory leaks
+    _wsSubscription?.cancel();
+    _wsSubscription = null;
+    
     if (kIsWeb) {
-      _wsSubscription?.cancel();
       _wsChannel?.sink.close();
       rust_api.readWebData(bytesToRead: 999999);
     } else {
       rust_api.wifiDisconnect();
     }
+    
+    _wsChannel = null;
     connected = false;
     logger.i("Connection closed");
   }
