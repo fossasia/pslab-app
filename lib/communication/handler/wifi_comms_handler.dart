@@ -18,7 +18,7 @@ class WifiCommsHandler implements CommunicationHandler {
 
   WebSocketChannel? _wsChannel;
   StreamSubscription? _wsSubscription;
-  
+
   // Serialization lock to prevent overlapping open() calls
   Future<void>? _openInProgress;
 
@@ -32,21 +32,21 @@ class WifiCommsHandler implements CommunicationHandler {
   @override
   Future<void> open({int overrideBaud = 1000000}) async {
     // Serialize open() calls to prevent overlapping connections
-    if (_openInProgress != null) {
+    while (_openInProgress != null) {
       await _openInProgress;
     }
-    
+
     final completer = Completer<void>();
     _openInProgress = completer.future;
-    
+
     try {
       await _openInternal(overrideBaud);
     } finally {
-      completer.complete();
       _openInProgress = null;
+      completer.complete();
     }
   }
-  
+
   Future<void> _openInternal(int overrideBaud) async {
     logger.d("Connecting to $host on port $wsPort...");
 
@@ -59,7 +59,7 @@ class WifiCommsHandler implements CommunicationHandler {
       _wsSubscription = null;
       await _wsChannel?.sink.close();
       _wsChannel = null;
-      
+
       final wsUrl = Uri.parse('ws' '://$host:$wsPort');
 
       try {
@@ -172,10 +172,10 @@ class WifiCommsHandler implements CommunicationHandler {
 
   @override
   void close() {
-    // Cancel Web-specific subscription first
+    // Cancel WebSocket subscription on all platforms
+    _wsSubscription?.cancel();
+    _wsSubscription = null;
     if (kIsWeb) {
-      _wsSubscription?.cancel();
-      _wsSubscription = null;
       _wsChannel?.sink.close();
       _wsChannel = null;
       rust_api.readWebData(bytesToRead: 999999);

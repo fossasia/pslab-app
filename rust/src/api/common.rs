@@ -663,6 +663,12 @@ pub fn wifi_connect(host: String, port: u16) -> Result<()> {
         let tcp_stream = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(3000))
             .map_err(|e| anyhow!("Network unreachable or timed out: {}", e))?;
         tcp_stream.set_nodelay(true).unwrap_or(());
+        tcp_stream
+            .set_read_timeout(Some(std::time::Duration::from_millis(3000)))
+            .unwrap_or(());
+        tcp_stream
+            .set_write_timeout(Some(std::time::Duration::from_millis(3000)))
+            .unwrap_or(());
 
         let stream = tungstenite::stream::MaybeTlsStream::Plain(tcp_stream);
 
