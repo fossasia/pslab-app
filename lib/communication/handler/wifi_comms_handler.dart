@@ -19,6 +19,9 @@ class WifiCommsHandler implements CommunicationHandler {
   WebSocketChannel? _wsChannel;
   StreamSubscription? _wsSubscription;
 
+  // Serialization lock to prevent overlapping open() calls
+  Future<void>? _openInProgress;
+
   WifiCommsHandler({this.host = "192.168.4.1"});
 
   @override
@@ -28,9 +31,35 @@ class WifiCommsHandler implements CommunicationHandler {
 
   @override
   Future<void> open({int overrideBaud = 1000000}) async {
+    // Serialize open() calls to prevent overlapping connections
+    while (_openInProgress != null) {
+      await _openInProgress;
+    }
+
+    final completer = Completer<void>();
+    _openInProgress = completer.future;
+
+    try {
+      await _openInternal(overrideBaud);
+    } finally {
+      _openInProgress = null;
+      completer.complete();
+    }
+  }
+
+  Future<void> _openInternal(int overrideBaud) async {
     logger.d("Connecting to $host on port $wsPort...");
 
+    // Mark connection as inactive before tearing down old connection
+    connected = false;
+
     if (kIsWeb) {
+      // Clean up any existing Web connection first
+      _wsSubscription?.cancel();
+      _wsSubscription = null;
+      await _wsChannel?.sink.close();
+      _wsChannel = null;
+
       final wsUrl = Uri.parse('ws' '://$host:$wsPort');
 
       try {
@@ -62,6 +91,7 @@ class WifiCommsHandler implements CommunicationHandler {
       } catch (e) {
         logger.e("Could not connect to websocket: $e");
         connected = false;
+        _wsChannel = null;
         return;
       }
     } else {
@@ -136,17 +166,27 @@ class WifiCommsHandler implements CommunicationHandler {
     if (kIsWeb) {
       _wsChannel?.sink.add(src.toList());
     } else {
-      rust_api.wifiWrite(data: src.toList());
+      try {
+        rust_api.wifiWrite(data: src.toList());
+      } catch (e) {
+        logger.e("Error writing data: $e");
+        close();
+        rethrow;
+      }
     }
   }
 
   @override
   void close() {
+    // Cancel WebSocket subscription on all platforms
+    _wsSubscription?.cancel();
+    _wsSubscription = null;
     if (kIsWeb) {
-      _wsSubscription?.cancel();
       _wsChannel?.sink.close();
+      _wsChannel = null;
       rust_api.readWebData(bytesToRead: 999999);
     } else {
+      // On native platforms, disconnect through Rust API
       rust_api.wifiDisconnect();
     }
     connected = false;
