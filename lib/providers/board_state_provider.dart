@@ -38,6 +38,9 @@ class BoardStateProvider extends ChangeNotifier {
   int pslabFirmwareVersion = 0;
   bool _isProcessing = false;
 
+  // Track in-progress initialization to allow awaiting by concurrent callers
+  Future<void>? _initFuture;
+
   HardwareBoard? activeBoard;
 
   String wifiHost = '192.168.4.1';
@@ -105,48 +108,67 @@ class BoardStateProvider extends ChangeNotifier {
     _resetConnectionState();
   }
 
-  Future<void> initialize() async {
-    if (_isProcessing) return;
+  Future<void> initialize() {
+    // If initialization is already running, return the shared Future
+    final inFlight = _initFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    if (_isProcessing) {
+      return Future.value();
+    }
+
     _isProcessing = true;
+    final future = Future<void>.microtask(_initializeInternal);
+    _initFuture = future;
+    return future;
+  }
 
-    if (!scienceLabCommon.isConnected() && activeBoard == null) {
-      await scienceLabCommon.initialize();
+  Future<void> _initializeInternal() async {
+    try {
+      if (!scienceLabCommon.isConnected() && activeBoard == null) {
+        await scienceLabCommon.initialize();
 
-      if (!kIsWeb &&
-          (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
-        bool success = await _connectToDesktopDynamic();
-        if (!success) {
-          logger.w("Device not found on any available USB/COM port.");
+        if (!kIsWeb &&
+            (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+          bool success = await _connectToDesktopDynamic();
+          if (!success) {
+            logger.w("Device not found on any available USB/COM port.");
+          }
+        } else {
+          bool portOpened = await scienceLabCommon.openDevice();
+          if (portOpened) {
+            await _validateHandshake();
+          }
         }
-      } else {
-        bool portOpened = await scienceLabCommon.openDevice();
-        if (portOpened) {
-          await _validateHandshake();
+      }
+
+      if (configProvider.config.autoStart && !kIsWeb) {
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          _androidUsbEventChannel
+              .receiveBroadcastStream()
+              .listen(_handleUsbEvent);
+        } else if (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux) {
+          _startDesktopMonitor();
         }
       }
-    }
-    _isProcessing = false;
 
-    if (configProvider.config.autoStart && !kIsWeb) {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        _androidUsbEventChannel
-            .receiveBroadcastStream()
-            .listen(_handleUsbEvent);
-      } else if (defaultTargetPlatform == TargetPlatform.windows ||
-          defaultTargetPlatform == TargetPlatform.macOS ||
-          defaultTargetPlatform == TargetPlatform.linux) {
-        _startDesktopMonitor();
-      }
+      Connectivity()
+          .onConnectivityChanged
+          .listen((List<ConnectivityResult> results) {
+        if (results.contains(ConnectivityResult.none)) {
+          scienceLabCommon.setWiFiConnected(false);
+          _resetConnectionState();
+        }
+      });
+    } finally {
+      // Clear Future and processing flag so subsequent retries can run
+      _initFuture = null;
+      _isProcessing = false;
     }
-
-    Connectivity()
-        .onConnectivityChanged
-        .listen((List<ConnectivityResult> results) {
-      if (results.contains(ConnectivityResult.none)) {
-        scienceLabCommon.setWiFiConnected(false);
-        _resetConnectionState();
-      }
-    });
   }
 
   Future<bool> _connectToDesktopDynamic() async {
