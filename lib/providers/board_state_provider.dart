@@ -120,7 +120,7 @@ class BoardStateProvider extends ChangeNotifier {
     }
 
     _isProcessing = true;
-    final future = _initializeInternal();
+    final future = Future<void>.microtask(_initializeInternal);
     _initFuture = future;
     return future;
   }
