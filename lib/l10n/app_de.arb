@@ -8,5 +8,6 @@
     "degreeSymbol": "°",
     "@degreeSymbol": {},
     "noOfChannelsOne": "1",
-    "@noOfChannelsOne": {}
+    "@noOfChannelsOne": {},
+    "oledDisplayTitle": "OLED-Display"
 }

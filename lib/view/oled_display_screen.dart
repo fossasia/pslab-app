@@ -86,9 +86,7 @@ class _OledDisplayScreenState extends State<OledDisplayScreen> {
           context,
           MaterialPageRoute(
             builder: (context) => LoggedDataScreen(
-              instrumentNames: [
-                appLocalizations.oledDisplayTitle.toLowerCase()
-              ],
+              instrumentNames: [oledDisplayStorageName],
               appBarName: appLocalizations.showLoggedData,
               instrumentIcons: [instrumentIcons[15]],
             ),
@@ -105,7 +103,7 @@ class _OledDisplayScreenState extends State<OledDisplayScreen> {
     final exportData = _provider.generateExportData();
     await ExportHelper.handleSaveData(
       context: context,
-      instrumentName: appLocalizations.oledDisplayTitle.toLowerCase(),
+      instrumentName: oledDisplayStorageName,
       data: exportData,
     );
   }
