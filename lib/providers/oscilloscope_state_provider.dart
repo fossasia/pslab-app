@@ -22,6 +22,7 @@ import '../hal/oscilloscope_interface.dart';
 import '../hal/labrador_oscilloscope.dart';
 import '../models/oscilloscope_recording_metadata.dart';
 import '../others/audio_jack.dart';
+import '../others/oscilloscope_spot_parser.dart';
 
 enum MODE { rising, falling, dual }
 
@@ -946,49 +947,10 @@ class OscilloscopeStateProvider extends ChangeNotifier {
     }
   }
 
-  List<FlSpot> _parseSpotList(dynamic data) {
-    if (data is Iterable) {
-      return data
-          .map((spot) {
-            if (spot is FlSpot) return spot;
-            if (spot is Iterable) {
-              final coordinates = spot.toList();
-              if (coordinates.length >= 2) {
-                final x = double.tryParse(coordinates[0].toString());
-                final y = double.tryParse(coordinates[1].toString());
-                if (x != null && y != null) return FlSpot(x, y);
-              }
-            }
-            return null;
-          })
-          .whereType<FlSpot>()
-          .toList();
-    }
+  List<FlSpot> _parseSpotList(dynamic data) => parseOscilloscopeSpots(data);
 
-    if (data is! String) return [];
-
-    final coordinatePattern = RegExp(
-      r'(?:FlSpot)?\(\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*,\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?:\s*,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\s*,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?\s*\)',
-    );
-    return coordinatePattern.allMatches(data).map((match) {
-      return FlSpot(
-        double.parse(match.group(1)!),
-        double.parse(match.group(2)!),
-      );
-    }).toList();
-  }
-
-  List<List<FlSpot>> parseFlSpotList(dynamic data) {
-    if (data is Map) {
-      return data.values.map(_parseSpotList).toList();
-    }
-    if (data is Iterable && data is! String) {
-      return data.map(_parseSpotList).toList();
-    }
-    if (data is! String) return [];
-
-    return data.split(RegExp(r'\],\s*\[')).map(_parseSpotList).toList();
-  }
+  List<List<FlSpot>> parseFlSpotList(dynamic data) =>
+      parseOscilloscopeSpotLists(data);
 
   List<String> parseChannelsList(dynamic input) {
     if (input is Iterable && input is! String) {
