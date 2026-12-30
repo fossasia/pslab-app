@@ -156,9 +156,9 @@ class _HomeScreenState extends State<ConnectDeviceScreen> {
                   ? appLocalizations.pslabMini
                   : provider.pslabVersionID;
           return SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: ConstrainedBox(
