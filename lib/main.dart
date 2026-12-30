@@ -88,10 +88,12 @@ void main(List<String> args) async {
   );
 }
 
-bool _boardInitialized = false;
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
+  // Track the initialization Future instead of boolean flag
+  // This prevents race conditions from concurrent builder calls
+  static Future<void>? _initFuture;
 
   @override
   Widget build(BuildContext context) {
@@ -107,10 +109,9 @@ class MyApp extends StatelessWidget {
               locale: Locale(provider.config.languageCode),
               builder: (context, child) {
                 registerAppLocalizations(AppLocalizations.of(context)!);
-                if (!_boardInitialized) {
-                  _boardInitialized = true;
-                  getIt<BoardStateProvider>().initialize();
-                }
+                // Initialize only once using null-aware assignment
+                // Subsequent calls reuse the same Future, preventing concurrent init
+                _initFuture ??= getIt<BoardStateProvider>().initialize();
                 appLocalizations = getIt.get<AppLocalizations>();
                 return child!;
               },
