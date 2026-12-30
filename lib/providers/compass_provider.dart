@@ -223,12 +223,14 @@ class CompassProvider extends ChangeNotifier {
   }
 
   Future<void> startPlayback(List<List<dynamic>> data) async {
-    if (data.length <= 1) return;
+    // A recording starts with a metadata row and a column header row.
+    const firstSampleIndex = 2;
+    if (data.length <= firstSampleIndex) return;
     _isPlayingBack = true;
     _isPlaybackPaused = false;
     _playbackTimer?.cancel();
     _playbackData = data;
-    _playbackIndex = 1;
+    _playbackIndex = firstSampleIndex;
     disposeSensors();
     _startPlaybackTimer();
     notifyListeners();

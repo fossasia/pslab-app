@@ -229,15 +229,17 @@ class GyroscopeProvider extends ChangeNotifier {
   }
 
   void startPlayback(List<List<dynamic>> data) {
-    if (data.length <= 1) {
-      logger.w("Playback skipped: insufficient data (length <= 1)");
+    // A recording starts with a metadata row and a column header row.
+    const firstSampleIndex = 2;
+    if (data.length <= firstSampleIndex) {
+      logger.w("Playback skipped: no recorded readings");
       return;
     }
 
     _isPlayingBack = true;
     _isPlaybackPaused = false;
     _playbackData = data;
-    _playbackIndex = 1;
+    _playbackIndex = firstSampleIndex;
     disposeSensors();
     _xData.clear();
     _yData.clear();
