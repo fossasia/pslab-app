@@ -37,7 +37,7 @@ class BoardStateProvider extends ChangeNotifier {
   int pslabVersion = 0;
   int pslabFirmwareVersion = 0;
   bool _isProcessing = false;
-  
+
   // Track in-progress initialization to allow awaiting by concurrent callers
   Future<void>? _initFuture;
 
@@ -108,19 +108,24 @@ class BoardStateProvider extends ChangeNotifier {
     _resetConnectionState();
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
     // If initialization is already running, return the shared Future
-    if (_isProcessing && _initFuture != null) {
-      return _initFuture;
+    final inFlight = _initFuture;
+    if (inFlight != null) {
+      return inFlight;
     }
-    
-    if (_isProcessing) return;
+
+    if (_isProcessing) {
+      return Future.value();
+    }
+
     _isProcessing = true;
+    final future = _initializeInternal();
+    _initFuture = future;
+    return future;
+  }
 
-    // Create a new initialization Future
-    final completer = Completer<void>();
-    _initFuture = completer.future;
-
+  Future<void> _initializeInternal() async {
     try {
       if (!scienceLabCommon.isConnected() && activeBoard == null) {
         await scienceLabCommon.initialize();
@@ -159,15 +164,9 @@ class BoardStateProvider extends ChangeNotifier {
           _resetConnectionState();
         }
       });
-      
-      completer.complete();
-    } catch (e) {
-      // Clear the failed Future so initialization can be retried
-      _initFuture = null;
-      completer.completeError(e);
-      rethrow;
     } finally {
-      // Always reset processing flag to allow retries
+      // Clear Future and processing flag so subsequent retries can run
+      _initFuture = null;
       _isProcessing = false;
     }
   }
