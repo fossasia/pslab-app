@@ -166,7 +166,13 @@ class WifiCommsHandler implements CommunicationHandler {
     if (kIsWeb) {
       _wsChannel?.sink.add(src.toList());
     } else {
-      rust_api.wifiWrite(data: src.toList());
+      try {
+        rust_api.wifiWrite(data: src.toList());
+      } catch (e) {
+        logger.e("Error writing data: $e");
+        close();
+        rethrow;
+      }
     }
   }
 
