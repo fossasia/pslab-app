@@ -618,68 +618,50 @@ class PSLabFunctions extends Common {
     return true;
   }
 
-  Future<double> fetchLAChannelFrequency(
-      int channelNumber, LinkedHashMap<String, int> initialStates) async {
-    double laChannelFrequency = 0;
-    DigitalChannel dChan = dChannels[channelNumber];
+  Future<double> fetchLAChannelFrequency() async {
+    final eventCount = maxSamples ~/ 4;
+    mPacketHandler.sendByte(mCommandsProto.timing);
+    mPacketHandler.sendByte(mCommandsProto.fetchLongDmaData);
+    mPacketHandler.sendInt(eventCount);
+    mPacketHandler.sendByte(0);
 
-    LinkedHashMap<String, int> tempMap = LinkedHashMap<String, int>();
-    tempMap['LA1'] = initialStates['LA1']!;
-    tempMap['LA2'] = initialStates['LA2']!;
-    tempMap['LA3'] = initialStates['LA3']!;
-    tempMap['LA4'] = initialStates['LA4']!;
-    tempMap['RES'] = initialStates['RES']!;
-
-    int i = initialStates['A']!;
-    List<int>? temp = await fetchIntDataFromLA(i, 1, 1);
-    if (temp == null || temp.isEmpty) {
-      return 0.0;
+    final data = Uint8List(eventCount * 4);
+    if (await mPacketHandler.read(data, data.length) != data.length) {
+      return 0;
     }
+    await mPacketHandler.getAcknowledgement();
 
-    List<double> data = List.filled(temp.length - 1, 0.0);
-    if (temp[0] == 1) {
-      for (int j = 1; j < temp.length; j++) {
-        data[j - 1] = temp[j].toDouble();
-      }
-    } else {
-      logger.e("Error: Can't load data");
-      return -1;
+    final timestamps = data.buffer.asByteData();
+    int first = 0;
+    int last = eventCount - 1;
+    while (
+        first <= last && timestamps.getUint32(first * 4, Endian.little) == 0) {
+      first++;
     }
-    dChan.loadData(tempMap, data);
+    while (
+        last >= first && timestamps.getUint32(last * 4, Endian.little) == 0) {
+      last--;
+    }
+    if ((last - first).isOdd) last--;
+    if (last - first < 2) return 0;
 
-    dChan.generateAxes();
-    int count = 0;
-    List<double> yAxis = dChan.getYAxis();
-    if (count == maxSamples / 2 - 1) {
-      laChannelFrequency = 0;
-    } else if (yAxis.isNotEmpty &&
-        yAxis.length != maxSamples / 2 - 1 &&
-        laChannelFrequency != yAxis.length) {
-      laChannelFrequency = yAxis.length.toDouble();
-    }
-    return laChannelFrequency * 2;
+    final start = timestamps.getUint32(first * 4, Endian.little);
+    final end = timestamps.getUint32(last * 4, Endian.little);
+    final elapsedTicks = (end - start) & 0xFFFFFFFF;
+    if (elapsedTicks == 0) return 0;
+    return ((last - first) ~/ 2) * 64000000.0 / elapsedTicks;
   }
 
   Future<double> getFrequency(String? channel) async {
     channel ??= 'LA1';
-    LinkedHashMap<String, int>? data;
     try {
       await startOneChannelLA(channel, 1, channel, 3);
       await Future.delayed(const Duration(milliseconds: 250));
-
-      data = await getLAInitialStates();
-      if (data == null) {
-        return 0.0;
-      }
-
-      await Future.delayed(const Duration(milliseconds: 250));
+      return await fetchLAChannelFrequency();
     } catch (e) {
       logger.e("Error in getFrequency: $e");
+      return 0.0;
     }
-    if (data == null) return 0.0;
-
-    return await fetchLAChannelFrequency(
-        calculateDigitalChannel(channel)!, data);
   }
 
   Future<void> startOneChannelLA(String? channel, int? channelMode,
