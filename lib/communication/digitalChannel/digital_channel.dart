@@ -133,7 +133,7 @@ class DigitalChannel {
       xAxis[0] = 0;
       yAxis[0] = low.toDouble();
       int j = 1;
-      for (int i = 1, j = 1; i < dLength; i++, j++) {
+      for (int i = 1; i < dLength; i++, j++) {
         xAxis[j] = timestamps[i];
         yAxis[j] = low.toDouble();
         j++;
