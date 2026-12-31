@@ -604,6 +604,7 @@ class WaveGeneratorStateProvider extends ChangeNotifier {
         return WaveConst.pwm;
       case 'sawtooth':
         return WaveConst.sawtooth;
+      case 'amplitude':
       case 'offset':
         return WaveConst.amplitude;
       default:
