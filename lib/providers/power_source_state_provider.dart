@@ -293,7 +293,8 @@ class PowerSourceStateProvider extends ChangeNotifier {
     }
 
     final currentRow = _playbackData![_playbackIndex];
-    if (currentRow.length > 2) {
+    final requiredColumns = isLabrador ? 3 : 6;
+    if (currentRow.length >= requiredColumns) {
       if (isLabrador) {
         voltagePSU = double.tryParse(currentRow[2].toString()) ?? 4.50;
         setValue(voltagePSU, Pin.psu);
@@ -311,7 +312,7 @@ class PowerSourceStateProvider extends ChangeNotifier {
       notifyListeners();
     } else {
       logger.e(
-          'Skipping playback row at index $_playbackIndex due to insufficient columns (found ${currentRow.length}, expected at least 3');
+          'Skipping playback row at index $_playbackIndex due to insufficient columns (found ${currentRow.length}, expected at least $requiredColumns)');
       _playbackIndex++;
       notifyListeners();
     }
