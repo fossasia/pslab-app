@@ -513,10 +513,23 @@ class _LoggedDataScreenState extends State<LoggedDataScreen> {
         newName = newName.substring(0, extIndex);
       }
 
-      await _dataService.saveDataFile(instrumentName, newName, data, format);
+      final file = await _dataService.saveDataFile(
+          instrumentName, newName, data, format);
 
       await _loadFiles();
       if (!mounted) return;
+      if (file == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              appLocalizations.failedToSave,
+              style: TextStyle(color: snackBarContentColor),
+            ),
+            backgroundColor: snackBarBackgroundColor,
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
