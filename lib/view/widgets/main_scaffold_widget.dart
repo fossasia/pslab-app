@@ -310,7 +310,7 @@ class _MainScaffoldState extends State<MainScaffold>
                     minWidth: btnMin,
                     minHeight: btnMin,
                   ),
-                  tooltip: 'Options',
+                  tooltip: appLocalizations.options,
                   onSelected: (String value) {
                     if (value == 'pin_layout') {
                       if (ModalRoute.of(context)?.settings.name ==
@@ -335,9 +335,9 @@ class _MainScaffoldState extends State<MainScaffold>
                   },
                   itemBuilder: (BuildContext context) =>
                       <PopupMenuEntry<String>>[
-                    const PopupMenuItem<String>(
+                    PopupMenuItem<String>(
                       value: 'pin_layout',
-                      child: Text('Pin Layout'),
+                      child: Text(appLocalizations.pinLayout),
                     ),
                   ],
                 ),

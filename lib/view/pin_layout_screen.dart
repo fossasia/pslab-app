@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:pslab/l10n/app_localizations.dart';
 import 'package:pslab/view/widgets/main_scaffold_widget.dart';
 
 import '../models/pin_details.dart';
@@ -25,6 +26,7 @@ class PSLabPinLayoutScreen extends StatefulWidget {
 }
 
 class _PSLabPinLayoutScreenState extends State<PSLabPinLayoutScreen> {
+  AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
   BoardVersion currentVersion = BoardVersion.v6;
   late bool isFrontSide;
 
@@ -336,7 +338,7 @@ class _PSLabPinLayoutScreenState extends State<PSLabPinLayoutScreen> {
   @override
   Widget build(BuildContext context) {
     return MainScaffold(
-      title: "Pin Layout",
+      title: appLocalizations.pinLayout,
       index: -1,
       body: Column(
         children: [
