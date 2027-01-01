@@ -436,7 +436,7 @@ class MultimeterStateProvider extends ChangeNotifier {
     }
 
     final currentRow = _playbackData![_playbackIndex];
-    if (currentRow.length > 2) {
+    if (currentRow.length >= 5) {
       _selectedIndex = int.tryParse(currentRow[2].toString()) ?? 0;
       value = currentRow[3].toString();
       unit = currentRow[4].toString();
