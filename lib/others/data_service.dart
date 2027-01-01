@@ -72,7 +72,11 @@ class DataService {
   Future<File?> saveDataFile(String instrumentName, String fileName,
       List<List<dynamic>> data, String format) async {
     try {
-      if (data.length <= 1) {
+      // The metadata row added by writeMetaData and the column header
+      // row are not samples, so a recording without any samples is skipped.
+      final hasMetadata =
+          data.isNotEmpty && data[0].isNotEmpty && data[0][0] == instrumentName;
+      if (data.length <= (hasMetadata ? 2 : 1)) {
         logger.w('${appLocalizations.noDataRecorded} $fileName');
         return null;
       }
