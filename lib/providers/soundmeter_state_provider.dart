@@ -18,7 +18,6 @@ class SoundMeterStateProvider extends ChangeNotifier {
 
   double _currentDb = 0.0;
   Timer? _timeTimer;
-  Timer? _audioTimer;
 
   final List<double> _dbData = [];
   final List<double> _timeData = [];
@@ -47,6 +46,11 @@ class SoundMeterStateProvider extends ChangeNotifier {
   bool get isPlaybackPaused => _isPlaybackPaused;
   int? _playbackStartTimestamp;
 
+  bool _isDisposed = false;
+  bool _sensorsInitialized = false;
+  int _sensorSessionId = 0;
+  int _currentUpdatePeriod = 1000;
+
   SoundMeterConfigProvider? _configProvider;
 
   Function(String)? onSensorError;
@@ -58,28 +62,45 @@ class SoundMeterStateProvider extends ChangeNotifier {
   List<ActiveSoundEvent> activeEvents = [];
 
   void setConfigProvider(SoundMeterConfigProvider configProvider) {
+    _configProvider?.removeListener(_onConfigChanged);
     _configProvider = configProvider;
+    _currentUpdatePeriod = configProvider.config.updatePeriod;
     _configProvider?.addListener(_onConfigChanged);
   }
 
-  Future<void> _onConfigChanged() async {
-    await disposeSensors();
-    _resetDbData();
-    initializeSensors(onError: onSensorError);
+  void _onConfigChanged() {
+    if (_isDisposed || _isPlayingBack || _configProvider == null) return;
+
+    final newUpdatePeriod = _configProvider!.config.updatePeriod;
+    if (newUpdatePeriod == _currentUpdatePeriod) return;
+
+    _currentUpdatePeriod = newUpdatePeriod;
+    if (_sensorsInitialized) {
+      _startTimeTimer();
+    }
   }
 
-  void _resetDbData() {
-    _dbData.clear();
-    _timeData.clear();
-    dbChartData.clear();
-    _dbSum = 0;
-    _dataCount = 0;
-    _dbMin = 0;
-    _dbMax = 0;
-    _currentTime = 0;
-    _currentDb = 0;
-    _startTime = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    notifyListeners();
+  void _startTimeTimer() {
+    _timeTimer?.cancel();
+    _timeTimer = Timer.periodic(
+      Duration(milliseconds: _currentUpdatePeriod),
+      (timer) {
+        if (_isDisposed || _isPlayingBack) {
+          timer.cancel();
+          return;
+        }
+        if (_audioJack != null && _audioJack!.isListening()) {
+          final audioData = _audioJack!.read();
+          if (audioData.isNotEmpty) {
+            _currentDb = _calculateDecibels(audioData);
+          }
+        }
+        _currentTime =
+            (DateTime.now().millisecondsSinceEpoch / 1000.0) - _startTime;
+        _updateData();
+        notifyListeners();
+      },
+    );
   }
 
   SoundMeterConfigProvider? get configProvider => _configProvider;
@@ -114,14 +135,22 @@ class SoundMeterStateProvider extends ChangeNotifier {
 
   void initializeSensors({Function(String)? onError}) async {
     onSensorError = onError;
+    final int sessionId = ++_sensorSessionId;
+    _sensorsInitialized = false;
 
     try {
       AppPermissionStatus microphonePermission =
           await PSLabPermissions.checkStatus(AppPermission.microphone);
+      if (_isDisposed || sessionId != _sensorSessionId || _isPlayingBack) {
+        return;
+      }
 
       if (microphonePermission != AppPermissionStatus.granted) {
         microphonePermission =
             await PSLabPermissions.request(AppPermission.microphone);
+        if (_isDisposed || sessionId != _sensorSessionId || _isPlayingBack) {
+          return;
+        }
       }
 
       if (microphonePermission != AppPermissionStatus.granted) {
@@ -134,13 +163,28 @@ class SoundMeterStateProvider extends ChangeNotifier {
       }
 
       await soundAnalysis.initializeEngine();
-      _audioJack = AudioJack();
-      await _audioJack!.initialize();
-      _audioJack!.onAiWindowReady = (List<double> samples) {
-        if (!soundAnalysis.isModelLoaded || _isPlayingBack) return;
+      if (_isDisposed || sessionId != _sensorSessionId || _isPlayingBack) {
+        return;
+      }
+
+      final audioJack = AudioJack();
+      await audioJack.initialize();
+      if (_isDisposed || sessionId != _sensorSessionId || _isPlayingBack) {
+        await audioJack.close();
+        return;
+      }
+
+      audioJack.onAiWindowReady = (List<double> samples) {
+        if (_isDisposed ||
+            sessionId != _sensorSessionId ||
+            !soundAnalysis.isModelLoaded ||
+            _isPlayingBack) {
+          return;
+        }
 
         try {
-          final result = soundAnalysis.classifyAudioWindow(samples, _currentDb);
+          final windowDb = _calculateDecibels(samples);
+          final result = soundAnalysis.classifyAudioWindow(samples, windowDb);
           activeEvents = result;
           notifyListeners();
         } catch (e) {
@@ -148,32 +192,20 @@ class SoundMeterStateProvider extends ChangeNotifier {
         }
       };
 
-      await _audioJack!.start();
+      await audioJack.start();
+      if (_isDisposed || sessionId != _sensorSessionId || _isPlayingBack) {
+        await audioJack.close();
+        return;
+      }
 
+      _audioJack = audioJack;
       _startTime = DateTime.now().millisecondsSinceEpoch / 1000.0;
-      final intervalMs = _configProvider?.config.updatePeriod ?? 1000;
-      _timeTimer = Timer.periodic(
-        Duration(milliseconds: intervalMs),
-        (timer) {
-          _currentTime =
-              (DateTime.now().millisecondsSinceEpoch / 1000.0) - _startTime;
-          _updateData();
-          notifyListeners();
-        },
-      );
-
-      _audioTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-        if (_audioJack != null &&
-            _audioJack!.isListening() &&
-            !_isPlayingBack) {
-          final audioData = _audioJack!.read();
-          if (audioData.isNotEmpty) {
-            _currentDb = _calculateDecibels(audioData);
-            notifyListeners();
-          }
-        }
-      });
+      _currentUpdatePeriod =
+          _configProvider?.config.updatePeriod ?? _currentUpdatePeriod;
+      _sensorsInitialized = true;
+      _startTimeTimer();
     } catch (e) {
+      if (_isDisposed || sessionId != _sensorSessionId) return;
       logger.e("${appLocalizations.soundMeterInitialError} $e");
       _handleSensorError(e);
     }
@@ -202,23 +234,28 @@ class SoundMeterStateProvider extends ChangeNotifier {
   }
 
   Future<void> disposeSensors() async {
+    _sensorSessionId++;
+    _sensorsInitialized = false;
     _timeTimer?.cancel();
-    _audioTimer?.cancel();
-    await _audioJack?.close();
+    _timeTimer = null;
+    final audioJack = _audioJack;
     _audioJack = null;
+    await audioJack?.close();
   }
 
   void startPlayback(List<List<dynamic>> data) {
     if (data.length <= 2) return;
     _playbackStartTimestamp = int.tryParse(data[2][0].toString())?.toInt();
 
+    _sensorSessionId++;
+    _sensorsInitialized = false;
     _isPlayingBack = true;
     _isPlaybackPaused = false;
     _playbackData = data;
     _playbackIndex = 1;
 
     _timeTimer?.cancel();
-    _audioTimer?.cancel();
+    _timeTimer = null;
 
     _dbData.clear();
     dbChartData.clear();
@@ -375,6 +412,7 @@ class SoundMeterStateProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     if (_locationStream != null) {
       _locationStream!.cancel();
     }
