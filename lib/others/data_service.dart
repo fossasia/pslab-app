@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/locator.dart';
+import 'capture_file_lock.dart';
 import 'recording_duration.dart';
 
 enum RenameFileFailure {
@@ -36,7 +37,8 @@ class RenameFileResult {
 }
 
 class DataService {
-  static Future<void> _renameQueue = Future<void>.value();
+  static Future<void> _fileNameQueue = Future<void>.value();
+  static const _maxFileNameBytes = 255;
   AppLocalizations get appLocalizations => getIt.get<AppLocalizations>();
 
   bool _isSupportedFormat(String path) {
@@ -88,8 +90,6 @@ class DataService {
             fileName.endsWith('.$ext') ? fileName : '$fileName.$ext';
       }
 
-      final file = File('${directory.path}/$finalFileName');
-
       String fileContent;
       String upperFormat = format.toUpperCase();
       if (upperFormat == 'JSON') {
@@ -102,7 +102,22 @@ class DataService {
         fileContent = codec.encode(data);
       }
 
-      await file.writeAsString(fileContent);
+      final staging = await directory.createTemp('.pslab-save-');
+      final File file;
+      try {
+        final stagedFile = File('${staging.path}/capture.tmp');
+        await stagedFile.writeAsString(fileContent);
+        file = await _serializeFileNameChange(
+          directory,
+          () => _publishUnusedFile(stagedFile, directory, finalFileName, ext),
+        );
+      } finally {
+        try {
+          await staging.delete(recursive: true);
+        } on FileSystemException catch (error) {
+          logger.w('Could not remove temporary capture: $error');
+        }
+      }
       logger.i('${appLocalizations.csvFileSaved}: ${file.path}');
 
       if (Platform.isAndroid) {
@@ -147,6 +162,33 @@ class DataService {
       logger.e('${appLocalizations.csvSavingError}: $e');
       return null;
     }
+  }
+
+  Future<File> _publishUnusedFile(File stagedFile, Directory directory,
+      String fileName, String extension) async {
+    final stem = fileName.substring(0, fileName.length - extension.length - 1);
+    for (var index = 1;; index++) {
+      final name =
+          index == 1 ? fileName : _withCollisionSuffix(stem, index, extension);
+      final destination = '${directory.path}/$name';
+      final type = await FileSystemEntity.type(destination, followLinks: false);
+      if (type == FileSystemEntityType.notFound) {
+        return stagedFile.rename(destination);
+      }
+    }
+  }
+
+  String _withCollisionSuffix(String stem, int index, String extension) {
+    final suffix = ' ($index).$extension';
+    var budget = _maxFileNameBytes - utf8.encode(suffix).length;
+    final shortened = StringBuffer();
+    for (final rune in stem.runes) {
+      final character = String.fromCharCode(rune);
+      budget -= utf8.encode(character).length;
+      if (budget < 0) break;
+      shortened.write(character);
+    }
+    return '$shortened$suffix';
   }
 
   Future<List<FileSystemEntity>> getSavedFiles(String instrumentName) async {
@@ -198,13 +240,13 @@ class DataService {
     }
   }
 
-  // Serializes renames within this Dart isolate only; pure dart:io File.rename()
-  // does not provide portable atomic no-replace protection across processes.
-  Future<T> _serializeRename<T>(Future<T> Function() action) {
+  // Serialize local filename changes before acquiring the process-level lock.
+  Future<T> _serializeFileNameChange<T>(
+      Directory directory, Future<T> Function() action) {
     final completer = Completer<T>();
-    _renameQueue = _renameQueue.then((_) async {
+    _fileNameQueue = _fileNameQueue.then((_) async {
       try {
-        completer.complete(await action());
+        completer.complete(await withCaptureFileLock(directory, action));
       } catch (e, st) {
         completer.completeError(e, st);
       }
@@ -218,10 +260,14 @@ class DataService {
   }
 
   Future<RenameFileResult> renameFileWithResult(
-      String filePath, String newBaseName) {
-    return _serializeRename(() async {
+      String filePath, String newBaseName) async {
+    final file = File(filePath);
+    // Queue synchronously so concurrent renames run in call order.
+    if (!file.existsSync()) {
+      return const RenameFileResult.failure(RenameFileFailure.sourceNotFound);
+    }
+    return _serializeFileNameChange(file.parent, () async {
       try {
-        final file = File(filePath);
         if (!await file.exists()) {
           return const RenameFileResult.failure(
               RenameFileFailure.sourceNotFound);
@@ -292,6 +338,9 @@ class DataService {
         logger.e('Error renaming file: $e');
         return const RenameFileResult.failure(RenameFileFailure.osError);
       }
+    }).onError<FileSystemException>((error, _) {
+      logger.w('Could not lock capture directory: $error');
+      return const RenameFileResult.failure(RenameFileFailure.inspectionFailed);
     });
   }
 
@@ -299,7 +348,14 @@ class DataService {
     try {
       final directory = await getInstrumentDirectory(instrumentName);
       if (await directory.exists()) {
-        await directory.delete(recursive: true);
+        await _serializeFileNameChange(directory, () async {
+          await for (final entry in directory.list(followLinks: false)) {
+            if ((entry is File || entry is Link) &&
+                _isSupportedFormat(entry.path)) {
+              await entry.delete();
+            }
+          }
+        });
         logger.i('All files for $instrumentName deleted.');
       }
     } catch (e) {

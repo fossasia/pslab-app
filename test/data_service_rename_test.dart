@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pslab/l10n/app_localizations.dart';
+import 'package:pslab/others/capture_file_lock.dart';
 import 'package:pslab/others/data_service.dart';
 import 'package:pslab/providers/locator.dart';
 
@@ -156,8 +157,7 @@ void main() {
     final entries = tempDir
         .listSync()
         .map((e) => e.path.split(Platform.pathSeparator).last);
-    expect(entries, contains('Sample.csv'));
-    expect(entries.length, 1);
+    expect(entries, unorderedEquals(['Sample.csv', captureFileLockName]));
   });
 
   test('renames to unicode filenames cleanly', () async {

@@ -491,6 +491,7 @@
     "clearSearch": "Clear search",
     "options": "Options",
     "importLog": "Import Log",
+    "logImportSaveError": "Could not save the imported log",
     "failedToSave": "Failed to save file. No data was recorded.",
     "fileSaved": "File saved",
     "save": "Save",
